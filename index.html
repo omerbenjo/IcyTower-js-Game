@@ -50,7 +50,8 @@
                 x: Math.random() * (canvas.width - 100),
                 y: canvas.height - (100 * i) - 50,
                 width: 100,
-                height: 10
+                height: 10,
+                touchTime: null // Tracks when player last landed on platform (for falling mechanic)
             });
         }
 
@@ -142,6 +143,32 @@
                     player.jumping = false;
                     player.velY = 0;
                     player.y = platform.y - player.height;
+                    
+                    // ============================================
+                    // FALLING PLATFORM TIMER:
+                    // Start 4-second countdown when player lands on platform
+                    // touchTime is set to current timestamp (Date.now())
+                    // Later, we check if 4000ms has passed to trigger falling
+                    // ============================================
+                    if (platform.touchTime === null) {
+                        platform.touchTime = Date.now();
+                    }
+                }
+            });
+
+            // ============================================
+            // FALLING PLATFORM LOGIC:
+            // Check if 4 seconds (4000ms) have passed since player touched the platform
+            // Date.now() returns current timestamp in milliseconds
+            // If elapsed time > 4000ms, the platform starts falling
+            // ============================================
+            const FALL_DELAY = 4000; // 4 seconds in milliseconds
+            platforms.forEach(platform => {
+                if (platform.touchTime !== null) {
+                    const elapsed = Date.now() - platform.touchTime;
+                    if (elapsed > FALL_DELAY) {
+                        platform.y += 10; // Make platform fall by increasing y coordinate
+                    }
                 }
             });
         }
@@ -163,8 +190,24 @@
             ctx.fillRect(player.x, player.y, player.width, player.height);
 
             // Draw platforms
-            ctx.fillStyle = 'black';
             platforms.forEach(platform => {
+                // ============================================
+                // PLATFORM COLOR INDICATOR:
+                // If touchTime is set (not null), platform is on countdown
+                // Change color to grey to warn player the platform will fall
+                // Black indicates stable platform, grey indicates countdown started
+                // ============================================
+                if (platform.touchTime !== null) {
+                    const elapsed = Date.now() - platform.touchTime;
+                    const FALL_DELAY = 4000;
+                    if (elapsed > FALL_DELAY) {
+                        ctx.fillStyle = '#8B0000'; // Dark red when about to fall
+                    } else {
+                        ctx.fillStyle = '#808080'; // Grey when countdown started
+                    }
+                } else {
+                    ctx.fillStyle = 'black'; // Normal stable platform
+                }
                 ctx.fillRect(platform.x, platform.y, platform.width, platform.height);
             });
         }
