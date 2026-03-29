@@ -18,6 +18,14 @@
         const TARGET_FPS = 60;
         const FRAME_TIME = 1000 / TARGET_FPS;
 
+        // ============================================
+        // SCORE SYSTEM
+        // Global score variable tracks player's climbing progress
+        // Speed multiplier rewards fast/high jumps with bonus points
+        // ============================================
+        let score = 0;
+        const speedMultiplier = 0.5; // Multiplier for calculating bonus points from scroll amount
+
         // Game settings tuned for 30 updates/sec
         const gravity = 0.5;
         const friction = 0.8;
@@ -82,8 +90,19 @@
 
             // Screen scroll
             if (player.y < canvas.height / 4) {
+                // Calculate scroll amount based on player's vertical velocity
+                // Higher velocity = faster/higher jump = more points
                 const scrollAmount = Math.abs(player.velY);
                 player.y += scrollAmount;
+
+                // ============================================
+                // SCORING LOGIC:
+                // Award points based on how fast/high the player climbed
+                // scrollAmount represents the jump intensity
+                // Using Math.floor to get whole number points
+                // Speed multiplier rewards players who jump with momentum
+                // ============================================
+                score += Math.floor(scrollAmount * speedMultiplier);
 
                 platforms.forEach(platform => {
                     platform.y += scrollAmount;
@@ -129,6 +148,15 @@
 
         function drawGame() {
             ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // ============================================
+            // SCORE DISPLAY:
+            // Draw current score at top-left corner
+            // Clear, readable font for easy score tracking
+            // ============================================
+            ctx.fillStyle = 'white';
+            ctx.font = '20px Arial';
+            ctx.fillText('Score: ' + score, 10, 30);
 
             // Draw player
             ctx.fillStyle = 'red';
