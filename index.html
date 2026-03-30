@@ -5,15 +5,57 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Icy Tower - Platformer Game</title>
     <style>
-        body, html { margin: 0; padding: 0; overflow: hidden; }
-        #gameCanvas { background-color: #87CEEB; display: block; }
+        body, html { 
+            margin: 0; 
+            overflow: hidden;
+            background-color: #1a1a1a;
+        }
+        #gameCanvas { 
+            display: block; 
+            margin: 0 auto; 
+            background-color: #333;
+            height: 100vh;
+        }
     </style>
 </head>
 <body>
-    <canvas id="gameCanvas" width="400" height="600"></canvas>
+    <canvas id="gameCanvas"></canvas>
     <script>
         const canvas = document.getElementById('gameCanvas');
         const ctx = canvas.getContext('2d');
+
+        // ============================================
+        // FIXED GAME DIMENSIONS
+        // Internal resolution for physics and gameplay
+        // UI elements will be centered on this width
+        // ============================================
+        const GAME_WIDTH = 500;
+
+        // ============================================
+        // HIGH-DPI RESPONSIVE CANVAS
+        // Supports Retina/Mac screens with devicePixelRatio
+        // ============================================
+        let gameHeight = 600;
+        let ratio = 1;
+
+        function resizeCanvas() {
+            ratio = window.devicePixelRatio || 1;
+            
+            // Calculate height to maintain aspect ratio
+            gameHeight = window.innerHeight * (GAME_WIDTH / window.innerWidth);
+            
+            // Set physical pixels for sharpness (Retina)
+            canvas.width = GAME_WIDTH * ratio;
+            canvas.height = gameHeight * ratio;
+            
+            // Reset transform and scale for Retina
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.scale(ratio, ratio);
+        }
+
+        // Initial setup and resize listener
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
 
         // ============================================
         // GAME CONSTANTS
@@ -35,7 +77,9 @@
         let gameState = {
             isGameOver: false,
             score: 0,
-            hasSavedScore: false // CRITICAL: Prevents multiple saves
+            hasSavedScore: false, // CRITICAL: Prevents multiple saves
+            enemies: [],  // Array of enemy objects
+            bullets: []   // Array of bullet objects
         };
 
         // ============================================
@@ -46,11 +90,182 @@
         let platformCounter = 9; // Start at 9 (platforms 0-9 are initial)
 
         // ============================================
+        // ENEMY SYSTEM
+        // Enemies spawn on platforms and can kill the player
+        // Stored in gameState.enemies and gameState.bullets
+        // ============================================
+        const ENEMY_SPAWN_CHANCE = 0.05; // 5% chance to spawn enemy
+
+        // Enemy type definitions
+        const ENEMY_TYPES = {
+            STATIC: { name: 'static', color: 'purple' },      // 50%
+            PATROL: { name: 'patrol', color: 'orange' },     // 40%
+            SHOOTER: { name: 'shooter', color: 'red' }       // 10%
+        };
+
+        // Create an enemy on a platform
+        function createEnemy(platform) {
+            // Don't spawn on starting floor
+            if (platform.isStartingFloor) return;
+
+            // 5% chance to spawn enemy
+            if (Math.random() > ENEMY_SPAWN_CHANCE) return;
+
+            // Determine enemy type (50% static, 40% patrol, 10% shooter)
+            const rand = Math.random();
+            let type;
+            if (rand < 0.5) {
+                type = ENEMY_TYPES.STATIC;
+            } else if (rand < 0.9) {
+                type = ENEMY_TYPES.PATROL;
+            } else {
+                type = ENEMY_TYPES.SHOOTER;
+            }
+
+            // Create enemy object
+            const enemy = {
+                x: platform.x + platform.width / 2 - 10,
+                y: platform.y - 20,
+                width: 20,
+                height: 20,
+                type: type,
+                platformRef: platform, // Reference to parent platform
+                // Patrol properties
+                direction: 1,
+                // Shooter properties
+                lastShot: Date.now()
+            };
+
+            gameState.enemies.push(enemy);
+        }
+
+        // Create a bullet from a shooter enemy
+        function createBullet(enemy, playerX, playerY) {
+            // Calculate direction to player
+            const dx = playerX - enemy.x;
+            const dy = playerY - enemy.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            const speed = 5;
+
+            gameState.bullets.push({
+                x: enemy.x + enemy.width / 2,
+                y: enemy.y,
+                radius: 5,
+                vx: (dx / dist) * speed,
+                vy: (dy / dist) * speed
+            });
+        }
+
+        // Update enemies and bullets
+        function updateEnemiesAndBullets() {
+            const currentTime = Date.now();
+
+            gameState.enemies.forEach(enemy => {
+                // Patrol behavior - move side to side within platform bounds
+                if (enemy.type === ENEMY_TYPES.PATROL) {
+                    const platform = enemy.platformRef;
+                    enemy.x += enemy.direction * 2;
+                    
+                    // Reverse direction at platform edges
+                    if (enemy.x <= platform.x || enemy.x + enemy.width >= platform.x + platform.width) {
+                        enemy.direction *= -1;
+                    }
+                }
+
+                // Shooter behavior - fire every 2 seconds
+                if (enemy.type === ENEMY_TYPES.SHOOTER) {
+                    if (currentTime - enemy.lastShot > 2000) {
+                        createBullet(enemy, player.x, player.y);
+                        enemy.lastShot = currentTime;
+                    }
+                }
+            });
+
+            // Update bullets
+            gameState.bullets.forEach(bullet => {
+                bullet.x += bullet.vx;
+                bullet.y += bullet.vy;
+            });
+
+            // Remove bullets that are off screen
+            gameState.bullets = gameState.bullets.filter(bullet => {
+                return bullet.y > 0 && bullet.y < gameHeight &&
+                       bullet.x > 0 && bullet.x < GAME_WIDTH;
+            });
+
+            // ============================================
+            // COLLISION DETECTION: Player vs Enemies & Bullets
+            // ============================================
+            gameState.enemies.forEach(enemy => {
+                if (checkCollision(player, enemy)) {
+                    if (!gameState.hasSavedScore) {
+                        saveScoreToLeaderboard(gameState.score);
+                    }
+                    gameState.isGameOver = true;
+                }
+            });
+
+            gameState.bullets.forEach(bullet => {
+                // Check collision with player (circle vs rectangle)
+                if (bullet.x > player.x && bullet.x < player.x + player.width &&
+                    bullet.y > player.y && bullet.y < player.y + player.height) {
+                    if (!gameState.hasSavedScore) {
+                        saveScoreToLeaderboard(gameState.score);
+                    }
+                    gameState.isGameOver = true;
+                }
+            });
+        }
+
+        // Simple rectangle collision check
+        function checkCollision(rect1, rect2) {
+            return rect1.x < rect2.x + rect2.width &&
+                   rect1.x + rect1.width > rect2.x &&
+                   rect1.y < rect2.y + rect2.height &&
+                   rect1.y + rect1.height > rect2.y;
+        }
+
+        // Move enemies with platforms during scroll
+        function moveEnemiesWithPlatforms(scrollAmount) {
+            gameState.enemies.forEach(enemy => {
+                enemy.y += scrollAmount;
+            });
+        }
+
+        // Draw enemies and bullets
+        function drawEnemiesAndBullets() {
+            // Draw bullets
+            gameState.bullets.forEach(bullet => {
+                ctx.fillStyle = '#FF0000';
+                ctx.beginPath();
+                ctx.arc(bullet.x, bullet.y, bullet.radius, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Draw enemies
+            gameState.enemies.forEach(enemy => {
+                ctx.fillStyle = enemy.type.color;
+                ctx.fillRect(enemy.x, enemy.y, enemy.width, enemy.height);
+
+                // Add eyes to make enemies more visible
+                ctx.fillStyle = 'white';
+                ctx.fillRect(enemy.x + 4, enemy.y + 5, 4, 4);
+                ctx.fillRect(enemy.x + 12, enemy.y + 5, 4, 4);
+            });
+        }
+
+        // Clean up enemies that fall off screen
+        function cleanupEnemies() {
+            gameState.enemies = gameState.enemies.filter(enemy => enemy.y < gameHeight);
+        }
+
+        // ============================================
         // PLAYER OBJECT
+        // Uses GAME_WIDTH for x position
         // ============================================
         let player = {
-            x: canvas.width / 2,
-            y: canvas.height - 150,
+            x: GAME_WIDTH / 2,
+            y: gameHeight - 150,
             width: 20,
             height: 20,
             speed: 5,
@@ -92,17 +307,20 @@
         // INITIALIZE PLATFORMS
         // Creates starting floor and random platforms
         // Assigns numbers for milestone tracking
+        // Spawns enemies on platforms (5% chance)
+        // Uses GAME_WIDTH for horizontal positioning
         // ============================================
         function initializePlatforms() {
             platforms = [];
             platformCounter = 9; // Reset counter
+            gameState.enemies = []; // Clear enemies in gameState
             
             // Starting Floor: Full-width safe zone (number 0)
             // This platform NEVER falls - it's the player's safe starting area
             platforms.push({
                 x: 0,
                 y: player.y + player.height, // Directly under player
-                width: canvas.width,         // Full canvas width
+                width: GAME_WIDTH,            // Full game width
                 height: 10,
                 touchTime: null,
                 isStartingFloor: true,        // CRITICAL: Never falls
@@ -111,15 +329,19 @@
             
             // Generate remaining random platforms (numbers 1-9)
             for (let i = 1; i < 10; i++) {
-                platforms.push({
-                    x: Math.random() * (canvas.width - 100),
-                    y: canvas.height - (100 * i) - 50,
+                const platform = {
+                    x: Math.random() * (GAME_WIDTH - 100),
+                    y: gameHeight - (100 * i) - 50,
                     width: 100,
                     height: 10,
                     touchTime: null,          // null = hasn't been touched yet
                     isStartingFloor: false,    // These platforms CAN fall
                     number: i                 // Assign platform number
-                });
+                };
+                platforms.push(platform);
+                
+                // 5% chance to spawn enemy on this platform
+                createEnemy(platform);
             }
         }
 
@@ -133,15 +355,19 @@
             gameState.score = 0;
             gameState.hasSavedScore = false; // CRITICAL: Allow saving again
 
-            // Reset player
-            player.x = canvas.width / 2;
-            player.y = canvas.height - 150;
+            // Reset player position using GAME_WIDTH
+            player.x = GAME_WIDTH / 2;
+            player.y = gameHeight - 150;
             player.velX = 0;
             player.velY = 0;
             player.jumping = false;
 
             // Reset platforms (includes platformCounter reset)
             initializePlatforms();
+
+            // Clear enemies and bullets from gameState
+            gameState.enemies = [];
+            gameState.bullets = [];
 
             // Clear input
             keys = [];
@@ -200,10 +426,16 @@
         // ============================================
         // UPDATE GAME
         // Main game logic - runs at fixed timestep
+        // Uses gameHeight for all height calculations
         // ============================================
         function updateGame() {
-            // Check for death condition (player falls below canvas)
-            if (player.y > canvas.height) {
+            // ============================================
+            // DEATH CONDITION (FIXED)
+            // Player dies when falling below canvas + buffer
+            // REMOVED: Any ground clamp code
+            // Player MUST be allowed to fall completely off screen
+            // ============================================
+            if (player.y > gameHeight + 50) {
                 // Only save score once
                 if (!gameState.hasSavedScore) {
                     saveScoreToLeaderboard(gameState.score);
@@ -247,7 +479,7 @@
             // When player climbs, the world scrolls down
             // Higher jumps = more points
             // ============================================
-            if (player.y < canvas.height / 4) {
+            if (player.y < gameHeight / 4) {
                 // Calculate scroll amount based on velocity
                 const scrollAmount = Math.abs(player.velY);
                 player.y += scrollAmount;
@@ -260,27 +492,40 @@
                     platform.y += scrollAmount;
 
                     // Reset platforms that go off-screen
-                    if (platform.y > canvas.height) {
+                    if (platform.y > gameHeight) {
                         platform.y = 0;
-                        platform.x = Math.random() * (canvas.width - platform.width);
+                        platform.x = Math.random() * (GAME_WIDTH - platform.width);
                         platform.touchTime = null; // Reset timer when recycled
                         
                         // ============================================
                         // PLATFORM RECYCLING: Assign new number
                         // Increment counter and assign to recycled platform
+                        // Spawn new enemy (5% chance)
                         // ============================================
                         platformCounter++;
                         platform.number = platformCounter;
+                        
+                        // Spawn enemy on recycled platform (5% chance)
+                        createEnemy(platform);
                     }
                 });
+
+                // Move enemies with platforms during scroll
+                moveEnemiesWithPlatforms(scrollAmount);
             }
+
+            // Update enemies, bullets, and collision detection
+            updateEnemiesAndBullets();
+
+            // Clean up enemies that fall off screen
+            cleanupEnemies();
 
             // ============================================
             // CANVAS EDGES
-            // Keep player within horizontal bounds
+            // Keep player within horizontal bounds using GAME_WIDTH
             // ============================================
-            if (player.x >= canvas.width - player.width) {
-                player.x = canvas.width - player.width;
+            if (player.x >= GAME_WIDTH - player.width) {
+                player.x = GAME_WIDTH - player.width;
                 player.velX = 0;
             } else if (player.x <= 0) {
                 player.x = 0;
@@ -333,10 +578,11 @@
         // ============================================
         // DRAW GAME
         // Renders all game elements
+        // Uses GAME_WIDTH for centering UI elements
         // ============================================
         function drawGame() {
-            // Clear canvas
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            // Clear canvas using game dimensions
+            ctx.clearRect(0, 0, GAME_WIDTH, gameHeight);
 
             // ============================================
             // SCORE DISPLAY
@@ -404,31 +650,36 @@
             ctx.fillRect(player.x, player.y, player.width, player.height);
 
             // ============================================
-            // GAME OVER UI
+            // DRAW ENEMIES AND BULLETS
+            // ============================================
+            drawEnemiesAndBullets();
+
+            // ============================================
+            // GAME OVER UI (Fixed Spacing - Prevent Overlap)
             // ============================================
             if (gameState.isGameOver) {
                 // Dark semi-transparent overlay
                 ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
-                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillRect(0, 0, GAME_WIDTH, gameHeight);
 
-                // GAME OVER title
+                // Center X position for all UI elements
+                const centerX = GAME_WIDTH / 2;
+
+                // GAME OVER title - y = 80
                 ctx.fillStyle = '#FF4444';
                 ctx.font = 'bold 48px Arial';
                 ctx.textAlign = 'center';
-                ctx.fillText('GAME OVER', canvas.width / 2, 150);
+                ctx.fillText('GAME OVER', centerX, 80);
 
-                // Current score
+                // Your Score - y = 130
                 ctx.fillStyle = 'white';
                 ctx.font = '24px Arial';
-                ctx.fillText('Your Score: ' + gameState.score, canvas.width / 2, 200);
+                ctx.fillText('Your Score: ' + gameState.score, centerX, 130);
 
-                // ============================================
-                // LEADERBOARD DISPLAY
-                // Fetch array once and iterate through highScores[i]
-                // ============================================
+                // TOP 10 SCORES - y = 190
                 ctx.fillStyle = '#FFD700';
                 ctx.font = 'bold 20px Arial';
-                ctx.fillText('TOP 10 SCORES', canvas.width / 2, 250);
+                ctx.fillText('TOP 10 SCORES', centerX, 190);
 
                 // Fetch scores into local variable ONCE
                 const highScores = getLeaderboard();
@@ -437,20 +688,20 @@
                 ctx.fillStyle = 'white';
                 ctx.font = '16px Arial';
 
-                // Check if empty
+                // List starts from y = 230, gap of 30px between each score
                 if (highScores.length === 0) {
-                    ctx.fillText('No scores yet', canvas.width / 2, 280);
+                    ctx.fillText('No scores yet', centerX, 230);
                 } else {
                     // Iterate through highScores array and draw highScores[i]
                     for (let i = 0; i < highScores.length; i++) {
-                        ctx.fillText((i + 1) + '. ' + highScores[i], canvas.width / 2, 280 + (i * 25));
+                        ctx.fillText((i + 1) + '. ' + highScores[i], centerX, 230 + (i * 30));
                     }
                 }
 
-                // Restart instruction
+                // Restart instruction - at very bottom (y = 500)
                 ctx.fillStyle = '#00FF00';
                 ctx.font = '18px Arial';
-                ctx.fillText('Press R to Restart', canvas.width / 2, canvas.height - 50);
+                ctx.fillText('Press R to Restart', centerX, 500);
 
                 ctx.textAlign = 'left'; // Reset alignment
             }
