@@ -655,7 +655,7 @@
             drawEnemiesAndBullets();
 
             // ============================================
-            // GAME OVER UI (Fixed Spacing - Prevent Overlap)
+            // GAME OVER UI (Exact Layout)
             // ============================================
             if (gameState.isGameOver) {
                 // Dark semi-transparent overlay
@@ -665,43 +665,43 @@
                 // Center X position for all UI elements
                 const centerX = GAME_WIDTH / 2;
 
-                // GAME OVER title - y = 80
+                // GAME OVER title - y = 30, font 20px bold
                 ctx.fillStyle = '#FF4444';
-                ctx.font = 'bold 48px Arial';
-                ctx.textAlign = 'center';
-                ctx.fillText('GAME OVER', centerX, 80);
-
-                // Your Score - y = 130
-                ctx.fillStyle = 'white';
-                ctx.font = '24px Arial';
-                ctx.fillText('Your Score: ' + gameState.score, centerX, 130);
-
-                // TOP 10 SCORES - y = 190
-                ctx.fillStyle = '#FFD700';
                 ctx.font = 'bold 20px Arial';
-                ctx.fillText('TOP 10 SCORES', centerX, 190);
+                ctx.textAlign = 'center';
+                ctx.fillText('GAME OVER', centerX, 30);
+
+                // Your Score - y = 60, font 14px
+                ctx.fillStyle = 'white';
+                ctx.font = '14px Arial';
+                ctx.fillText('Your Score: ' + gameState.score, centerX, 60);
+
+                // Press R to Restart - y = 85, font 14px (green)
+                ctx.fillStyle = '#00FF00';
+                ctx.font = '14px Arial';
+                ctx.fillText('Press R to Restart', centerX, 85);
+
+                // TOP 10 SCORES - y = 120, font 16px bold (yellow)
+                ctx.fillStyle = '#FFD700';
+                ctx.font = 'bold 16px Arial';
+                ctx.fillText('TOP 10 SCORES', centerX, 120);
 
                 // Fetch scores into local variable ONCE
                 const highScores = getLeaderboard();
                 console.log("Leaderboard Array:", highScores);
 
                 ctx.fillStyle = 'white';
-                ctx.font = '16px Arial';
+                ctx.font = '12px Arial';
 
-                // List starts from y = 230, gap of 30px between each score
+                // List starts at y = 145, exactly 16px spacing between rows
                 if (highScores.length === 0) {
-                    ctx.fillText('No scores yet', centerX, 230);
+                    ctx.fillText('No scores yet', centerX, 145);
                 } else {
                     // Iterate through highScores array and draw highScores[i]
                     for (let i = 0; i < highScores.length; i++) {
-                        ctx.fillText((i + 1) + '. ' + highScores[i], centerX, 230 + (i * 30));
+                        ctx.fillText((i + 1) + '. ' + highScores[i], centerX, 145 + (i * 16));
                     }
                 }
-
-                // Restart instruction - at very bottom (y = 500)
-                ctx.fillStyle = '#00FF00';
-                ctx.font = '18px Arial';
-                ctx.fillText('Press R to Restart', centerX, 500);
 
                 ctx.textAlign = 'left'; // Reset alignment
             }
