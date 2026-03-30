@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Platformer Game with Screen Scroll</title>
+    <title>Icy Tower - Platformer Game</title>
     <style>
         body, html { margin: 0; padding: 0; overflow: hidden; }
         #gameCanvas { background-color: #87CEEB; display: block; }
@@ -15,23 +15,39 @@
         const canvas = document.getElementById('gameCanvas');
         const ctx = canvas.getContext('2d');
 
+        // ============================================
+        // GAME CONSTANTS
+        // ============================================
         const TARGET_FPS = 60;
         const FRAME_TIME = 1000 / TARGET_FPS;
+        const GRAVITY = 0.5;
+        const FRICTION = 0.8;
+        const BASE_JUMP = -10;
+        const SPEED_MULTIPLIER = 0.5;
+        const FALL_DELAY = 4000; // 4 seconds in milliseconds
+        const LEADERBOARD_KEY = 'icyTowerLeaderboard';
+        const MAX_LEADERBOARD_ENTRIES = 10;
 
         // ============================================
-        // SCORE SYSTEM
-        // Global score variable tracks player's climbing progress
-        // Speed multiplier rewards fast/high jumps with bonus points
+        // GAME STATE (Central State Object)
+        // Tracks all game variables in one place
         // ============================================
-        let score = 0;
-        const speedMultiplier = 0.5; // Multiplier for calculating bonus points from scroll amount
+        let gameState = {
+            isGameOver: false,
+            score: 0,
+            hasSavedScore: false // CRITICAL: Prevents multiple saves
+        };
 
-        // Game settings tuned for 30 updates/sec
-        const gravity = 0.5;
-        const friction = 0.8;
-        const baseJump = -10;
+        // ============================================
+        // PLATFORM NUMBERING SYSTEM
+        // Tracks progress by numbering platforms
+        // Milestones appear every 10 platforms
+        // ============================================
+        let platformCounter = 9; // Start at 9 (platforms 0-9 are initial)
 
-        // Player
+        // ============================================
+        // PLAYER OBJECT
+        // ============================================
         let player = {
             x: canvas.width / 2,
             y: canvas.height - 150,
@@ -43,25 +59,28 @@
             jumping: false
         };
 
-        // Platforms
+        // ============================================
+        // PLATFORMS ARRAY
+        // ============================================
         let platforms = [];
-        for (let i = 0; i < 10; i++) {
-            platforms.push({
-                x: Math.random() * (canvas.width - 100),
-                y: canvas.height - (100 * i) - 50,
-                width: 100,
-                height: 10,
-                touchTime: null // Tracks when player last landed on platform (for falling mechanic)
-            });
-        }
 
-        // Key Listener
+        // ============================================
+        // INPUT HANDLING
+        // ============================================
         let keys = [];
+
         window.addEventListener('keydown', function(e) {
             keys[e.keyCode] = true;
-            if (e.keyCode === 32 && !player.jumping) {
+            
+            // Jump with spacebar
+            if (e.keyCode === 32 && !player.jumping && !gameState.isGameOver) {
                 player.jumping = true;
-                player.velY = baseJump - Math.abs(player.velX);
+                player.velY = BASE_JUMP - Math.abs(player.velX);
+            }
+            
+            // Restart with R key when game is over
+            if ((e.key === 'r' || e.key === 'R') && gameState.isGameOver) {
+                resetGame();
             }
         });
 
@@ -69,53 +88,197 @@
             keys[e.keyCode] = false;
         });
 
+        // ============================================
+        // INITIALIZE PLATFORMS
+        // Creates starting floor and random platforms
+        // Assigns numbers for milestone tracking
+        // ============================================
+        function initializePlatforms() {
+            platforms = [];
+            platformCounter = 9; // Reset counter
+            
+            // Starting Floor: Full-width safe zone (number 0)
+            // This platform NEVER falls - it's the player's safe starting area
+            platforms.push({
+                x: 0,
+                y: player.y + player.height, // Directly under player
+                width: canvas.width,         // Full canvas width
+                height: 10,
+                touchTime: null,
+                isStartingFloor: true,        // CRITICAL: Never falls
+                number: 0                     // Starting floor is platform 0
+            });
+            
+            // Generate remaining random platforms (numbers 1-9)
+            for (let i = 1; i < 10; i++) {
+                platforms.push({
+                    x: Math.random() * (canvas.width - 100),
+                    y: canvas.height - (100 * i) - 50,
+                    width: 100,
+                    height: 10,
+                    touchTime: null,          // null = hasn't been touched yet
+                    isStartingFloor: false,    // These platforms CAN fall
+                    number: i                 // Assign platform number
+                });
+            }
+        }
+
+        // ============================================
+        // RESET GAME
+        // Resets all game state for a new game
+        // ============================================
+        function resetGame() {
+            // Reset game state
+            gameState.isGameOver = false;
+            gameState.score = 0;
+            gameState.hasSavedScore = false; // CRITICAL: Allow saving again
+
+            // Reset player
+            player.x = canvas.width / 2;
+            player.y = canvas.height - 150;
+            player.velX = 0;
+            player.velY = 0;
+            player.jumping = false;
+
+            // Reset platforms (includes platformCounter reset)
+            initializePlatforms();
+
+            // Clear input
+            keys = [];
+
+            console.log('Game Reset');
+        }
+
+        // ============================================
+        // LEADERBOARD SYSTEM (localStorage)
+        // Surgical save: Only runs once per game
+        // ============================================
+        
+        // Save score to localStorage - ONLY runs if hasSavedScore is false
+        function saveScoreToLeaderboard(newScore) {
+            // CRITICAL: Only save once per game
+            if (gameState.hasSavedScore) {
+                return;
+            }
+            
+            // Only save positive scores
+            if (newScore <= 0) {
+                return;
+            }
+            
+            // Step 1: Parse existing scores from localStorage
+            let highScores = JSON.parse(localStorage.getItem(LEADERBOARD_KEY));
+            if (highScores === null) {
+                highScores = []; // Initialize empty array if none exist
+            }
+            
+            // Step 2: Push the new score
+            highScores.push(newScore);
+            
+            // Step 3: Sort descending (highest to lowest)
+            highScores.sort(function(a, b) {
+                return b - a;
+            });
+            
+            // Step 4: Slice to keep only top 10
+            highScores = highScores.slice(0, MAX_LEADERBOARD_ENTRIES);
+            
+            // Step 5: Stringify and save back to localStorage
+            localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(highScores));
+            
+            // Mark as saved to prevent duplicate saves
+            gameState.hasSavedScore = true;
+            
+            console.log("High scores saved:", highScores);
+        }
+
+        // Load scores from localStorage
+        function getLeaderboard() {
+            return JSON.parse(localStorage.getItem(LEADERBOARD_KEY)) || [];
+        }
+
+        // ============================================
+        // UPDATE GAME
+        // Main game logic - runs at fixed timestep
+        // ============================================
         function updateGame() {
-            // Horizontal movement input
-            if (keys[39]) { // right
+            // Check for death condition (player falls below canvas)
+            if (player.y > canvas.height) {
+                // Only save score once
+                if (!gameState.hasSavedScore) {
+                    saveScoreToLeaderboard(gameState.score);
+                }
+                gameState.isGameOver = true;
+                return; // Stop updating
+            }
+
+            // Skip updates if game is over
+            if (gameState.isGameOver) {
+                return;
+            }
+
+            // ============================================
+            // PHYSICS
+            // ============================================
+            
+            // Horizontal movement
+            if (keys[39]) { // Right arrow
                 if (player.velX < player.speed) {
                     player.velX += 1;
                 }
             }
 
-            if (keys[37]) { // left
+            if (keys[37]) { // Left arrow
                 if (player.velX > -player.speed) {
                     player.velX -= 1;
                 }
             }
 
-            player.velX *= friction;
-            player.velY += gravity;
+            // Apply friction and gravity
+            player.velX *= FRICTION;
+            player.velY += GRAVITY;
 
+            // Update position
             player.x += player.velX;
             player.y += player.velY;
 
-            // Screen scroll
+            // ============================================
+            // SCREEN SCROLL & SCORING
+            // When player climbs, the world scrolls down
+            // Higher jumps = more points
+            // ============================================
             if (player.y < canvas.height / 4) {
-                // Calculate scroll amount based on player's vertical velocity
-                // Higher velocity = faster/higher jump = more points
+                // Calculate scroll amount based on velocity
                 const scrollAmount = Math.abs(player.velY);
                 player.y += scrollAmount;
 
-                // ============================================
-                // SCORING LOGIC:
-                // Award points based on how fast/high the player climbed
-                // scrollAmount represents the jump intensity
-                // Using Math.floor to get whole number points
-                // Speed multiplier rewards players who jump with momentum
-                // ============================================
-                score += Math.floor(scrollAmount * speedMultiplier);
+                // Award points: Higher velocity = higher jumps = more points
+                gameState.score += Math.floor(scrollAmount * SPEED_MULTIPLIER);
 
+                // Scroll all platforms down
                 platforms.forEach(platform => {
                     platform.y += scrollAmount;
 
+                    // Reset platforms that go off-screen
                     if (platform.y > canvas.height) {
                         platform.y = 0;
                         platform.x = Math.random() * (canvas.width - platform.width);
+                        platform.touchTime = null; // Reset timer when recycled
+                        
+                        // ============================================
+                        // PLATFORM RECYCLING: Assign new number
+                        // Increment counter and assign to recycled platform
+                        // ============================================
+                        platformCounter++;
+                        platform.number = platformCounter;
                     }
                 });
             }
 
-            // Canvas edges
+            // ============================================
+            // CANVAS EDGES
+            // Keep player within horizontal bounds
+            // ============================================
             if (player.x >= canvas.width - player.width) {
                 player.x = canvas.width - player.width;
                 player.velX = 0;
@@ -124,14 +287,10 @@
                 player.velX = 0;
             }
 
-            // Ground collision
-            if (player.y >= canvas.height - player.height) {
-                player.y = canvas.height - player.height;
-                player.jumping = false;
-                player.velY = 0;
-            }
-
-            // Platform collision
+            // ============================================
+            // PLATFORM COLLISION
+            // Landing on a platform starts the 4-second timer
+            // ============================================
             platforms.forEach(platform => {
                 if (
                     player.x < platform.x + platform.width &&
@@ -144,74 +303,163 @@
                     player.velY = 0;
                     player.y = platform.y - player.height;
                     
-                    // ============================================
-                    // FALLING PLATFORM TIMER:
-                    // Start 4-second countdown when player lands on platform
-                    // touchTime is set to current timestamp (Date.now())
-                    // Later, we check if 4000ms has passed to trigger falling
-                    // ============================================
-                    if (platform.touchTime === null) {
+                    // Start 4-second countdown (EXCEPT for starting floor)
+                    if (platform.touchTime === null && !platform.isStartingFloor) {
                         platform.touchTime = Date.now();
                     }
                 }
             });
 
             // ============================================
-            // FALLING PLATFORM LOGIC:
-            // Check if 4 seconds (4000ms) have passed since player touched the platform
-            // Date.now() returns current timestamp in milliseconds
-            // If elapsed time > 4000ms, the platform starts falling
+            // 4-SECOND FALLING RULE
+            // Platforms fall after 4 seconds (except starting floor)
             // ============================================
-            const FALL_DELAY = 4000; // 4 seconds in milliseconds
             platforms.forEach(platform => {
+                // CRITICAL: Starting floor NEVER falls
+                if (platform.isStartingFloor) {
+                    return;
+                }
+                
+                // Check if timer is active and 4 seconds have passed
                 if (platform.touchTime !== null) {
                     const elapsed = Date.now() - platform.touchTime;
                     if (elapsed > FALL_DELAY) {
-                        platform.y += 10; // Make platform fall by increasing y coordinate
+                        platform.y += 10; // Fall speed
                     }
                 }
             });
         }
 
+        // ============================================
+        // DRAW GAME
+        // Renders all game elements
+        // ============================================
         function drawGame() {
+            // Clear canvas
             ctx.clearRect(0, 0, canvas.width, canvas.height);
 
             // ============================================
-            // SCORE DISPLAY:
-            // Draw current score at top-left corner
-            // Clear, readable font for easy score tracking
+            // SCORE DISPLAY
             // ============================================
             ctx.fillStyle = 'white';
             ctx.font = '20px Arial';
-            ctx.fillText('Score: ' + score, 10, 30);
+            ctx.fillText('Score: ' + gameState.score, 10, 30);
 
-            // Draw player
+            // ============================================
+            // DRAW PLATFORMS
+            // Color coding for platform states
+            // Milestone platforms show their number
+            // ============================================
+            platforms.forEach(platform => {
+                // Color based on platform state
+                if (platform.isStartingFloor) {
+                    // Dark Gray = Safe starting floor (never falls)
+                    ctx.fillStyle = '#404040';
+                } else {
+                    // ============================================
+                    // MILESTONE DETECTION
+                    // platform.number % 10 === 0 means milestone (10, 20, 30, etc.)
+                    // Ignore platform 0 (starting floor)
+                    // ============================================
+                    const isMilestone = platform.number > 0 && platform.number % 10 === 0;
+                    
+                    if (isMilestone) {
+                        // Dark Blue = Milestone platform (stands out)
+                        ctx.fillStyle = '#00008B';
+                    } else if (platform.touchTime !== null) {
+                        const elapsed = Date.now() - platform.touchTime;
+                        if (elapsed > FALL_DELAY) {
+                            // Dark Red = About to fall or falling
+                            ctx.fillStyle = '#8B0000';
+                        } else {
+                            // Gray = Countdown started (will fall in 4 seconds)
+                            ctx.fillStyle = '#808080';
+                        }
+                    } else {
+                        // Black = Normal stable platform
+                        ctx.fillStyle = 'black';
+                    }
+                }
+                
+                ctx.fillRect(platform.x, platform.y, platform.width, platform.height);
+                
+                // ============================================
+                // DRAW PLATFORM NUMBER (Milestones only)
+                // Show number in center of milestone platforms
+                // Ignore the starting floor (number 0)
+                // ============================================
+                if (platform.number > 0 && platform.number % 10 === 0) {
+                    ctx.fillStyle = 'white';
+                    ctx.font = 'bold 12px Arial';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(platform.number, platform.x + platform.width / 2, platform.y + platform.height - 2);
+                    ctx.textAlign = 'left'; // Reset alignment
+                }
+            });
+
+            // ============================================
+            // DRAW PLAYER
+            // ============================================
             ctx.fillStyle = 'red';
             ctx.fillRect(player.x, player.y, player.width, player.height);
 
-            // Draw platforms
-            platforms.forEach(platform => {
+            // ============================================
+            // GAME OVER UI
+            // ============================================
+            if (gameState.isGameOver) {
+                // Dark semi-transparent overlay
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                // GAME OVER title
+                ctx.fillStyle = '#FF4444';
+                ctx.font = 'bold 48px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('GAME OVER', canvas.width / 2, 150);
+
+                // Current score
+                ctx.fillStyle = 'white';
+                ctx.font = '24px Arial';
+                ctx.fillText('Your Score: ' + gameState.score, canvas.width / 2, 200);
+
                 // ============================================
-                // PLATFORM COLOR INDICATOR:
-                // If touchTime is set (not null), platform is on countdown
-                // Change color to grey to warn player the platform will fall
-                // Black indicates stable platform, grey indicates countdown started
+                // LEADERBOARD DISPLAY
+                // Fetch array once and iterate through highScores[i]
                 // ============================================
-                if (platform.touchTime !== null) {
-                    const elapsed = Date.now() - platform.touchTime;
-                    const FALL_DELAY = 4000;
-                    if (elapsed > FALL_DELAY) {
-                        ctx.fillStyle = '#8B0000'; // Dark red when about to fall
-                    } else {
-                        ctx.fillStyle = '#808080'; // Grey when countdown started
-                    }
+                ctx.fillStyle = '#FFD700';
+                ctx.font = 'bold 20px Arial';
+                ctx.fillText('TOP 10 SCORES', canvas.width / 2, 250);
+
+                // Fetch scores into local variable ONCE
+                const highScores = getLeaderboard();
+                console.log("Leaderboard Array:", highScores);
+
+                ctx.fillStyle = 'white';
+                ctx.font = '16px Arial';
+
+                // Check if empty
+                if (highScores.length === 0) {
+                    ctx.fillText('No scores yet', canvas.width / 2, 280);
                 } else {
-                    ctx.fillStyle = 'black'; // Normal stable platform
+                    // Iterate through highScores array and draw highScores[i]
+                    for (let i = 0; i < highScores.length; i++) {
+                        ctx.fillText((i + 1) + '. ' + highScores[i], canvas.width / 2, 280 + (i * 25));
+                    }
                 }
-                ctx.fillRect(platform.x, platform.y, platform.width, platform.height);
-            });
+
+                // Restart instruction
+                ctx.fillStyle = '#00FF00';
+                ctx.font = '18px Arial';
+                ctx.fillText('Press R to Restart', canvas.width / 2, canvas.height - 50);
+
+                ctx.textAlign = 'left'; // Reset alignment
+            }
         }
 
+        // ============================================
+        // GAME LOOP
+        // Fixed timestep for consistent physics
+        // ============================================
         let lastTime = 0;
         let accumulator = 0;
 
@@ -221,20 +469,26 @@
             let deltaTime = timestamp - lastTime;
             lastTime = timestamp;
 
-            // Prevent huge catch-up jumps after tab switching/freezing
+            // Prevent huge catch-up after tab switching
             if (deltaTime > 250) deltaTime = 250;
 
             accumulator += deltaTime;
 
+            // Fixed timestep updates
             while (accumulator >= FRAME_TIME) {
                 updateGame();
                 accumulator -= FRAME_TIME;
             }
 
+            // Draw at screen refresh rate
             drawGame();
             requestAnimationFrame(gameLoop);
         }
 
+        // ============================================
+        // START GAME
+        // ============================================
+        initializePlatforms();
         requestAnimationFrame(gameLoop);
     </script>
 </body>
