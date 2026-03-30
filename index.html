@@ -92,8 +92,81 @@
             difficultyUpText: '',    // Text to show when difficulty increases
             difficultyUpTimer: 0,   // Timer for difficulty up display
             difficultyUpStartY: 100, // Starting Y position for animation
-            lastDifficultyLevel: 0   // Track last difficulty for comparison
+            lastDifficultyLevel: 0,   // Track last difficulty for comparison
+            // Audio
+            musicStarted: false,      // Track if background music has started
+            // Landing Sound Control
+            wasInAir: true            // Track if player was in air (to prevent constant beeping)
         };
+
+        // ============================================
+        // AUDIO SYSTEM (Web Audio API Synthesizer + Background Music)
+        // 100% reliable - no external file dependencies for SFX
+        // ============================================
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        // Background music (HTML5 Audio)
+        const bgMusic = new Audio('https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3');
+        bgMusic.loop = true;
+        bgMusic.volume = 0.15;
+
+        // Helper function to play a tone (short, gentle)
+        function playTone(frequency, type, duration, volume = 0.1) {
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            oscillator.type = type;
+            oscillator.frequency.value = frequency;
+            
+            gainNode.gain.value = volume;
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            
+            oscillator.start(audioCtx.currentTime);
+            oscillator.stop(audioCtx.currentTime + duration);
+        }
+
+        // Play frequency sweep
+        function playSweep(startFreq, endFreq, duration, type = 'sine', volume = 0.1) {
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            
+            oscillator.type = type;
+            oscillator.frequency.setValueAtTime(startFreq, audioCtx.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(endFreq, audioCtx.currentTime + duration);
+            
+            gainNode.gain.value = volume;
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            
+            oscillator.start(audioCtx.currentTime);
+            oscillator.stop(audioCtx.currentTime + duration);
+        }
+
+        // Jump Sound: Quick ramp from 400Hz to 600Hz (short, gentle)
+        function playJumpSound() {
+            playSweep(400, 600, 0.05, 'square', 0.08);
+        }
+
+        // Land Sound: Low thud at 150Hz (only plays once per jump)
+        function playLandSound() {
+            playTone(150, 'sine', 0.05, 0.08);
+        }
+
+        // Combo Sound: Melodic "Ding" (sequence of 800Hz and 1200Hz)
+        function playComboSound() {
+            playTone(800, 'sine', 0.08, 0.1);
+            setTimeout(() => playTone(1200, 'sine', 0.1, 0.1), 80);
+        }
+
+        // Hit/Game Over: Descending slide from 300Hz to 100Hz
+        function playHitSound() {
+            playSweep(300, 100, 0.3, 'sawtooth', 0.1);
+        }
 
         // ============================================
         // PLATFORM NUMBERING SYSTEM
@@ -242,6 +315,9 @@
                         saveScoreToLeaderboard(gameState.score);
                     }
                     gameState.isGameOver = true;
+                    bgMusic.pause(); // Stop music
+                    bgMusic.currentTime = 0; // Reset music to beginning
+                    playHitSound(); // Play hit/death sound
                 }
             });
 
@@ -253,6 +329,9 @@
                         saveScoreToLeaderboard(gameState.score);
                     }
                     gameState.isGameOver = true;
+                    bgMusic.pause(); // Stop music
+                    bgMusic.currentTime = 0; // Reset music to beginning
+                    playHitSound(); // Play hit/death sound
                 }
             });
         }
@@ -326,6 +405,17 @@
         let jumpPressedThisFrame = false; // Track if jump was just pressed
 
         window.addEventListener('keydown', function(e) {
+            // Safari audio context activation (mandatory)
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            
+            // Start background music on first key press (Safari workaround)
+            if (!gameState.musicStarted && !gameState.isGameOver) {
+                bgMusic.play().catch(() => {}); // Ignore autoplay errors
+                gameState.musicStarted = true;
+            }
+            
             keys[e.keyCode] = true;
             
             // Jump with spacebar
@@ -414,6 +504,10 @@
             gameState.difficultyUpText = '';
             gameState.difficultyUpTimer = 0;
             gameState.lastDifficultyLevel = 0;
+
+            // Reset Audio - audio is always ready with Web Audio API
+            // No need to reset anything - audio context persists
+            gameState.musicStarted = false; // Allow music to play again on restart
 
             // Reset player position using GAME_WIDTH
             player.x = GAME_WIDTH / 2;
@@ -504,6 +598,9 @@
                     saveScoreToLeaderboard(gameState.score);
                 }
                 gameState.isGameOver = true;
+                bgMusic.pause(); // Stop music
+                bgMusic.currentTime = 0; // Reset music to beginning
+                playHitSound(); // Play hit/death sound
                 return; // Stop updating
             }
 
@@ -656,6 +753,8 @@
                                 gameState.comboText = 'SUPER JUMP!';
                             }
                             gameState.comboTimer = 60; // Display for 1 second (60 frames at 60fps)
+                            
+                            playComboSound(); // Play combo sound
                         }
                     }
                     
@@ -665,6 +764,12 @@
                     // Start 4-second countdown (EXCEPT for starting floor)
                     if (platform.touchTime === null && !platform.isStartingFloor) {
                         platform.touchTime = Date.now();
+                    }
+                    
+                    // Play landing sound only when player was in air (prevents constant beeping)
+                    if (gameState.wasInAir) {
+                        playLandSound();
+                        gameState.wasInAir = false;
                     }
                     
                     // ============================================
@@ -690,6 +795,10 @@
                 if (gameState.coyoteCounter > 0) {
                     gameState.coyoteCounter--;
                 }
+                // Player is falling off platform - mark as in air for landing sound
+                if (gameState.coyoteCounter === 9) { // Just left platform (coyote just started)
+                    gameState.wasInAir = true;
+                }
             }
 
             // ============================================
@@ -700,6 +809,8 @@
                 player.jumping = true;
                 player.velY = BASE_JUMP - Math.abs(player.velX);
                 gameState.coyoteCounter = 0; // Reset coyote after jump
+                gameState.wasInAir = true; // Mark as in air for landing sound
+                playJumpSound(); // Play jump sound
             }
             jumpPressedThisFrame = false; // Reset for next frame
 
@@ -856,10 +967,48 @@
             });
 
             // ============================================
-            // DRAW PLAYER
+            // DRAW PLAYER (Snowman)
             // ============================================
-            ctx.fillStyle = 'red';
-            ctx.fillRect(player.x, player.y, player.width, player.height);
+            const centerX = player.x + player.width / 2;
+            const bottomY = player.y + player.height;
+            
+            // Lower body (larger circle)
+            const lowerRadius = player.width / 2;
+            const lowerCenterY = bottomY - lowerRadius;
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.arc(centerX, lowerCenterY, lowerRadius, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Upper body (smaller circle)
+            const upperRadius = player.width / 3;
+            const upperCenterY = lowerCenterY - lowerRadius - upperRadius + 2;
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.arc(centerX, upperCenterY, upperRadius, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Eyes (two black dots on upper body)
+            const eyeOffsetX = upperRadius * 0.3;
+            const eyeOffsetY = upperRadius * 0.2;
+            const eyeRadius = 2;
+            ctx.fillStyle = 'black';
+            ctx.beginPath();
+            ctx.arc(centerX - eyeOffsetX, upperCenterY - eyeOffsetY, eyeRadius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(centerX + eyeOffsetX, upperCenterY - eyeOffsetY, eyeRadius, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Carrot nose (orange triangle/line)
+            const noseLength = upperRadius * 0.5;
+            const noseBaseY = upperCenterY + upperRadius * 0.1;
+            ctx.strokeStyle = 'orange';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(centerX, noseBaseY);
+            ctx.lineTo(centerX + noseLength, noseBaseY + 2);
+            ctx.stroke();
 
             // ============================================
             // DRAW ENEMIES AND BULLETS
