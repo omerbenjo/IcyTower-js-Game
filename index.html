@@ -79,7 +79,14 @@
             score: 0,
             hasSavedScore: false, // CRITICAL: Prevents multiple saves
             enemies: [],  // Array of enemy objects
-            bullets: []   // Array of bullet objects
+            bullets: [],   // Array of bullet objects
+            // Coyote Time & Jump Buffering
+            coyoteCounter: 0,    // Frames player can still jump after leaving platform
+            jumpBufferCounter: 0, // Frames to remember jump input before landing
+            // Combo System
+            lastPlatformNumber: 0, // Track last platform player stood on
+            comboText: '',          // Text to display for combo
+            comboTimer: 0           // Timer for combo text display
         };
 
         // ============================================
@@ -283,14 +290,16 @@
         // INPUT HANDLING
         // ============================================
         let keys = [];
+        let jumpPressedThisFrame = false; // Track if jump was just pressed
 
         window.addEventListener('keydown', function(e) {
             keys[e.keyCode] = true;
             
             // Jump with spacebar
-            if (e.keyCode === 32 && !player.jumping && !gameState.isGameOver) {
-                player.jumping = true;
-                player.velY = BASE_JUMP - Math.abs(player.velX);
+            if (e.keyCode === 32 && !gameState.isGameOver) {
+                // Set jump buffer counter (10 frames)
+                gameState.jumpBufferCounter = 10;
+                jumpPressedThisFrame = true;
             }
             
             // Restart with R key when game is over
@@ -354,6 +363,15 @@
             gameState.isGameOver = false;
             gameState.score = 0;
             gameState.hasSavedScore = false; // CRITICAL: Allow saving again
+
+            // Reset Coyote Time & Jump Buffering counters
+            gameState.coyoteCounter = 0;
+            gameState.jumpBufferCounter = 0;
+
+            // Reset Combo System
+            gameState.lastPlatformNumber = 0;
+            gameState.comboText = '';
+            gameState.comboTimer = 0;
 
             // Reset player position using GAME_WIDTH
             player.x = GAME_WIDTH / 2;
@@ -436,6 +454,9 @@
             // Player MUST be allowed to fall completely off screen
             // ============================================
             if (player.y > gameHeight + 50) {
+                // Reset combo system on game over
+                gameState.lastPlatformNumber = 0;
+                
                 // Only save score once
                 if (!gameState.hasSavedScore) {
                     saveScoreToLeaderboard(gameState.score);
@@ -533,9 +554,12 @@
             }
 
             // ============================================
-            // PLATFORM COLLISION
+            // PLATFORM COLLISION & COMBO SYSTEM
             // Landing on a platform starts the 4-second timer
+            // Also handles jump buffering - immediate jump on landing if buffer active
+            // Also tracks platform numbers for combo system
             // ============================================
+            let onPlatform = false;
             platforms.forEach(platform => {
                 if (
                     player.x < platform.x + platform.width &&
@@ -547,13 +571,84 @@
                     player.jumping = false;
                     player.velY = 0;
                     player.y = platform.y - player.height;
+                    onPlatform = true;
+                    
+                    // ============================================
+                    // COMBO SYSTEM: Check if player jumped multiple floors
+                    // ============================================
+                    if (platform.number > gameState.lastPlatformNumber && gameState.lastPlatformNumber > 0) {
+                        const jumpedFloors = platform.number - gameState.lastPlatformNumber;
+                        
+                        if (jumpedFloors > 1) {
+                            // Calculate bonus: (jumpedFloors - 1) * 100 points
+                            const bonus = (jumpedFloors - 1) * 100;
+                            gameState.score += bonus;
+                            
+                            // Set combo text
+                            if (jumpedFloors === 2) {
+                                gameState.comboText = 'COMBO x2!';
+                            } else {
+                                gameState.comboText = 'SUPER JUMP!';
+                            }
+                            gameState.comboTimer = 60; // Display for 1 second (60 frames at 60fps)
+                        }
+                    }
+                    
+                    // Update last platform number
+                    gameState.lastPlatformNumber = platform.number;
                     
                     // Start 4-second countdown (EXCEPT for starting floor)
                     if (platform.touchTime === null && !platform.isStartingFloor) {
                         platform.touchTime = Date.now();
                     }
+                    
+                    // ============================================
+                    // JUMP BUFFERING: If jump was pressed before landing, jump immediately
+                    // ============================================
+                    if (gameState.jumpBufferCounter > 0) {
+                        player.jumping = true;
+                        player.velY = BASE_JUMP - Math.abs(player.velX);
+                        gameState.jumpBufferCounter = 0; // Reset buffer after jump
+                    }
                 }
             });
+
+            // ============================================
+            // COYOTE TIME LOGIC
+            // Allow jump for a few frames after leaving platform
+            // ============================================
+            if (onPlatform) {
+                // Player is on a platform - reset coyote counter
+                gameState.coyoteCounter = 10;
+            } else {
+                // Player is in the air - decrement coyote counter
+                if (gameState.coyoteCounter > 0) {
+                    gameState.coyoteCounter--;
+                }
+            }
+
+            // ============================================
+            // COYOTE TIME JUMP
+            // If jump was just pressed and coyote counter > 0, allow jump
+            // ============================================
+            if (jumpPressedThisFrame && (onPlatform || gameState.coyoteCounter > 0)) {
+                player.jumping = true;
+                player.velY = BASE_JUMP - Math.abs(player.velX);
+                gameState.coyoteCounter = 0; // Reset coyote after jump
+            }
+            jumpPressedThisFrame = false; // Reset for next frame
+
+            // Decrement jump buffer counter each frame
+            if (gameState.jumpBufferCounter > 0) {
+                gameState.jumpBufferCounter--;
+            }
+
+            // ============================================
+            // UPDATE COMBO TIMER
+            // ============================================
+            if (gameState.comboTimer > 0) {
+                gameState.comboTimer--;
+            }
 
             // ============================================
             // 4-SECOND FALLING RULE
@@ -590,6 +685,18 @@
             ctx.fillStyle = 'white';
             ctx.font = '20px Arial';
             ctx.fillText('Score: ' + gameState.score, 10, 30);
+
+            // ============================================
+            // COMBO TEXT DISPLAY
+            // Show temporary combo text above player
+            // ============================================
+            if (gameState.comboTimer > 0) {
+                ctx.fillStyle = '#FFFF00';
+                ctx.font = 'bold 16px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(gameState.comboText, player.x + player.width / 2, player.y - 20);
+                ctx.textAlign = 'left';
+            }
 
             // ============================================
             // DRAW PLATFORMS
