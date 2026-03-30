@@ -86,7 +86,13 @@
             // Combo System
             lastPlatformNumber: 0, // Track last platform player stood on
             comboText: '',          // Text to display for combo
-            comboTimer: 0           // Timer for combo text display
+            comboTimer: 0,           // Timer for combo text display
+            // Difficulty Scaling
+            difficultyLevel: 0,       // Current difficulty level
+            difficultyUpText: '',    // Text to show when difficulty increases
+            difficultyUpTimer: 0,   // Timer for difficulty up display
+            difficultyUpStartY: 100, // Starting Y position for animation
+            lastDifficultyLevel: 0   // Track last difficulty for comparison
         };
 
         // ============================================
@@ -101,7 +107,8 @@
         // Enemies spawn on platforms and can kill the player
         // Stored in gameState.enemies and gameState.bullets
         // ============================================
-        const ENEMY_SPAWN_CHANCE = 0.05; // 5% chance to spawn enemy
+        const BASE_ENEMY_SPAWN_CHANCE = 0.05; // 5% base chance
+        const MAX_ENEMY_SPAWN_CHANCE = 0.20;  // Max 20% at high difficulty
 
         // Enemy type definitions
         const ENEMY_TYPES = {
@@ -110,13 +117,34 @@
             SHOOTER: { name: 'shooter', color: 'red' }       // 10%
         };
 
+        // Calculate current difficulty-based values
+        function getDifficultyLevel() {
+            return Math.floor(gameState.score / 1000);
+        }
+
+        function getPlatformWidth() {
+            const level = getDifficultyLevel();
+            return Math.max(50, 100 - (level * 10)); // Min 50px
+        }
+
+        function getFallDelay() {
+            const level = Math.floor(gameState.score / 1500);
+            return Math.max(1500, 4000 - (level * 500)); // Min 1500ms
+        }
+
+        function getEnemySpawnChance() {
+            const level = getDifficultyLevel();
+            return Math.min(MAX_ENEMY_SPAWN_CHANCE, BASE_ENEMY_SPAWN_CHANCE + (level * 0.03));
+        }
+
         // Create an enemy on a platform
         function createEnemy(platform) {
             // Don't spawn on starting floor
             if (platform.isStartingFloor) return;
 
-            // 5% chance to spawn enemy
-            if (Math.random() > ENEMY_SPAWN_CHANCE) return;
+            // Dynamic spawn chance based on difficulty
+            const spawnChance = getEnemySpawnChance();
+            if (Math.random() > spawnChance) return;
 
             // Determine enemy type (50% static, 40% patrol, 10% shooter)
             const rand = Math.random();
@@ -152,7 +180,12 @@
             const dx = playerX - enemy.x;
             const dy = playerY - enemy.y;
             const dist = Math.sqrt(dx * dx + dy * dy);
-            const speed = 5;
+            
+            // Base speed 5, 1.5x faster if score > 5000
+            let speed = 5;
+            if (gameState.score > 5000) {
+                speed = 7.5; // 1.5x faster
+            }
 
             gameState.bullets.push({
                 x: enemy.x + enemy.width / 2,
@@ -316,8 +349,9 @@
         // INITIALIZE PLATFORMS
         // Creates starting floor and random platforms
         // Assigns numbers for milestone tracking
-        // Spawns enemies on platforms (5% chance)
+        // Spawns enemies on platforms (dynamic chance based on difficulty)
         // Uses GAME_WIDTH for horizontal positioning
+        // Platform width decreases with difficulty
         // ============================================
         function initializePlatforms() {
             platforms = [];
@@ -337,11 +371,13 @@
             });
             
             // Generate remaining random platforms (numbers 1-9)
+            // Width decreases with difficulty (min 50px)
+            const platformWidth = getPlatformWidth();
             for (let i = 1; i < 10; i++) {
                 const platform = {
-                    x: Math.random() * (GAME_WIDTH - 100),
+                    x: Math.random() * (GAME_WIDTH - platformWidth),
                     y: gameHeight - (100 * i) - 50,
-                    width: 100,
+                    width: platformWidth,
                     height: 10,
                     touchTime: null,          // null = hasn't been touched yet
                     isStartingFloor: false,    // These platforms CAN fall
@@ -349,7 +385,7 @@
                 };
                 platforms.push(platform);
                 
-                // 5% chance to spawn enemy on this platform
+                // Dynamic chance to spawn enemy on this platform
                 createEnemy(platform);
             }
         }
@@ -372,6 +408,12 @@
             gameState.lastPlatformNumber = 0;
             gameState.comboText = '';
             gameState.comboTimer = 0;
+
+            // Reset Difficulty Scaling
+            gameState.difficultyLevel = 0;
+            gameState.difficultyUpText = '';
+            gameState.difficultyUpTimer = 0;
+            gameState.lastDifficultyLevel = 0;
 
             // Reset player position using GAME_WIDTH
             player.x = GAME_WIDTH / 2;
@@ -515,24 +557,47 @@
                     // Reset platforms that go off-screen
                     if (platform.y > gameHeight) {
                         platform.y = 0;
-                        platform.x = Math.random() * (GAME_WIDTH - platform.width);
+                        platform.x = Math.random() * (GAME_WIDTH - getPlatformWidth());
                         platform.touchTime = null; // Reset timer when recycled
                         
                         // ============================================
                         // PLATFORM RECYCLING: Assign new number
                         // Increment counter and assign to recycled platform
-                        // Spawn new enemy (5% chance)
+                        // Spawn new enemy (dynamic chance based on difficulty)
                         // ============================================
                         platformCounter++;
                         platform.number = platformCounter;
                         
-                        // Spawn enemy on recycled platform (5% chance)
+                        // Spawn enemy on recycled platform (dynamic chance)
                         createEnemy(platform);
                     }
                 });
 
                 // Move enemies with platforms during scroll
                 moveEnemiesWithPlatforms(scrollAmount);
+            }
+
+            // ============================================
+            // UPDATE DIFFICULTY SCALING
+            // Check if difficulty level increased and show visual cue
+            // ============================================
+            gameState.difficultyLevel = getDifficultyLevel();
+            if (gameState.difficultyLevel > gameState.lastDifficultyLevel) {
+                gameState.difficultyUpText = 'DIFFICULTY UP!';
+                gameState.difficultyUpTimer = 120; // Display for 2 seconds (120 frames)
+                gameState.difficultyUpStartY = 100; // Reset starting position
+                gameState.lastDifficultyLevel = gameState.difficultyLevel;
+            }
+            
+            // Update difficulty up timer
+            if (gameState.difficultyUpTimer > 0) {
+                gameState.difficultyUpTimer--;
+            }
+
+            // Clear difficulty up text if game over
+            if (gameState.isGameOver) {
+                gameState.difficultyUpText = '';
+                gameState.difficultyUpTimer = 0;
             }
 
             // Update enemies, bullets, and collision detection
@@ -651,19 +716,20 @@
             }
 
             // ============================================
-            // 4-SECOND FALLING RULE
-            // Platforms fall after 4 seconds (except starting floor)
+            // 4-SECOND FALLING RULE (Dynamic based on difficulty)
+            // Platforms fall after delay (starts at 4000ms, min 1500ms)
             // ============================================
+            const currentFallDelay = getFallDelay();
             platforms.forEach(platform => {
                 // CRITICAL: Starting floor NEVER falls
                 if (platform.isStartingFloor) {
                     return;
                 }
                 
-                // Check if timer is active and 4 seconds have passed
+                // Check if timer is active and delay has passed
                 if (platform.touchTime !== null) {
                     const elapsed = Date.now() - platform.touchTime;
-                    if (elapsed > FALL_DELAY) {
+                    if (elapsed > currentFallDelay) {
                         platform.y += 10; // Fall speed
                     }
                 }
@@ -680,11 +746,43 @@
             ctx.clearRect(0, 0, GAME_WIDTH, gameHeight);
 
             // ============================================
-            // SCORE DISPLAY
+            // SCORE HUD (Top Left Corner - Rounded Box Only)
+            // Only visible when game is NOT over
             // ============================================
-            ctx.fillStyle = 'white';
-            ctx.font = '20px Arial';
-            ctx.fillText('Score: ' + gameState.score, 10, 30);
+            if (!gameState.isGameOver) {
+                const hudX = 10;
+                const hudY = 10;
+                const hudWidth = 130;
+                const hudHeight = 35;
+                const hudRadius = 8;
+                
+                // Draw rounded rectangle background
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+                ctx.beginPath();
+                ctx.roundRect(hudX, hudY, hudWidth, hudHeight, hudRadius);
+                ctx.fill();
+                
+                // Draw score text inside box
+                ctx.fillStyle = 'white';
+                ctx.font = 'bold 18px Arial';
+                ctx.fillText('Score: ' + gameState.score, hudX + 12, hudY + 24);
+            }
+
+            // ============================================
+            // DIFFICULTY UP NOTIFICATION (Animated)
+            // Floats up and fades out over 2 seconds
+            // Only visible when game is NOT over
+            // ============================================
+            if (gameState.difficultyUpTimer > 0 && !gameState.isGameOver) {
+                let opacity = gameState.difficultyUpTimer / 120;
+                let yPos = 100 - ((1 - opacity) * 40);
+                
+                ctx.fillStyle = `rgba(255, 50, 50, ${opacity})`;
+                ctx.font = 'bold 20px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText('DIFFICULTY UP!', GAME_WIDTH / 2, yPos);
+                ctx.textAlign = 'left';
+            }
 
             // ============================================
             // COMBO TEXT DISPLAY
@@ -702,6 +800,7 @@
             // DRAW PLATFORMS
             // Color coding for platform states
             // Milestone platforms show their number
+            // All platforms have a thin dark border
             // ============================================
             platforms.forEach(platform => {
                 // Color based on platform state
@@ -721,7 +820,7 @@
                         ctx.fillStyle = '#00008B';
                     } else if (platform.touchTime !== null) {
                         const elapsed = Date.now() - platform.touchTime;
-                        if (elapsed > FALL_DELAY) {
+                        if (elapsed > getFallDelay()) {
                             // Dark Red = About to fall or falling
                             ctx.fillStyle = '#8B0000';
                         } else {
@@ -734,7 +833,13 @@
                     }
                 }
                 
+                // Draw platform fill
                 ctx.fillRect(platform.x, platform.y, platform.width, platform.height);
+                
+                // Draw thin dark border for "solid" look
+                ctx.strokeStyle = '#333333';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(platform.x, platform.y, platform.width, platform.height);
                 
                 // ============================================
                 // DRAW PLATFORM NUMBER (Milestones only)
