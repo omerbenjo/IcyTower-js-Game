@@ -1,0 +1,11 @@
+# Mac system files
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Local environment files
+.env
+.vscode/
+
+# Node modules (אם תחליט להשתמש ב-npm בעתיד)
+node_modules/
