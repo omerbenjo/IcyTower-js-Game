@@ -529,6 +529,42 @@ async function setupCamera() {
     }
 }
 
+// Initialize MediaPipe hand tracking
+function initializeMediaPipe() {
+    // Create Hands object from MediaPipe
+    const hands = new window.Hands({
+        locateFile: function(file) {
+            return `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`;
+        }
+    });
+    
+    hands.setOptions({
+        maxNumHands: 1,
+        modelComplexity: 1,
+        minDetectionConfidence: 0.7
+    });
+    
+    // Process hand landmarks
+    hands.onResults(function(results) {
+        if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+            // Mirrored X coordinate: 1 - x (webcam is flipped)
+            gameState.handX = 1.0 - results.multiHandLandmarks[0][9].x;
+        }
+    });
+    
+    // Setup camera stream
+    const videoElement = document.getElementById('webcamPreview');
+    const camera = new window.Camera(videoElement, {
+        onFrame: async function() {
+            await hands.send({ image: videoElement });
+        },
+        width: 320,
+        height: 240
+    });
+    
+    camera.start();
+}
+
 // Start the game when player clicks START
 function startGame() {
     // Get player name from input
@@ -594,9 +630,19 @@ function handleTilt(event) {
 
 // Initialize start button when DOM is ready
 function initStartButton() {
-    const startBtn = document.getElementById('startBtn');
-    if (startBtn) {
-        startBtn.addEventListener('click', startGame);
+    const startNormalBtn = document.getElementById('startNormalBtn');
+    const startCameraBtn = document.getElementById('startCameraBtn');
+    
+    if (startNormalBtn) {
+        startNormalBtn.addEventListener('click', startGame);
+    }
+    
+    if (startCameraBtn) {
+        startCameraBtn.addEventListener('click', function() {
+            gameState.controlMode = 'camera';
+            initializeMediaPipe();
+            startGame();
+        });
     }
     
     // Also setup camera
@@ -710,6 +756,16 @@ function updateGame() {
     
     // Cap velocity to prevent wall clipping (with safety buffer)
     const maxVelX = MAX_VEL_X || player.speed;
+    
+    // Camera/Hand tracking physics
+    if (gameState.controlMode === 'camera') {
+        const targetX = gameState.handX * GAME_WIDTH;
+        const playerCenter = player.x + player.width / 2;
+        const diff = targetX - playerCenter;
+        player.velX = diff * 0.15; // Smooth velocity with 0.15 factor
+        player.velX = Math.max(-maxVelX, Math.min(player.velX, maxVelX));
+    }
+    
     player.velX = Math.max(-maxVelX, Math.min(player.velX, maxVelX));
 
     // Apply friction and gravity

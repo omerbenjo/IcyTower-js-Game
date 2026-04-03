@@ -78,7 +78,9 @@ let gameState = {
     scaleMultiplier: 1,  // Track scaling for touch coordinates
     // Device Orientation (Tilt)
     tiltSensitivity: 0.165,  // How responsive tilt controls are (10% more responsive)
-    deviceGamma: 0  // Current left-right tilt value (-90 to 90)
+    deviceGamma: 0,  // Current left-right tilt value (-90 to 90)
+    controlMode: 'normal',  // Current control method: 'normal' or 'camera'
+    handX: 0.5,  // Hand tracking X coordinate (0-1, starts centered)
 };
 
 // Player and platform state

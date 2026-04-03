@@ -4,6 +4,13 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Icy Tower - Platformer Game</title>
+    
+    <!-- MediaPipe CDN Scripts -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    
     <style>
         body, html { 
             margin: 0; 
@@ -67,7 +74,8 @@
             box-shadow: 0 0 25px rgba(0, 255, 255, 0.6);
         }
         
-        #startBtn {
+        /* Start button styles */
+        #startNormalBtn, #startCameraBtn {
             width: 80%;
             max-width: 280px;
             padding: 15px 30px;
@@ -83,14 +91,15 @@
             text-transform: uppercase;
             letter-spacing: 2px;
             box-shadow: 0 4px 15px rgba(0, 212, 255, 0.4);
+            margin: 5px 0;
         }
         
-        #startBtn:hover {
+        #startNormalBtn:hover, #startCameraBtn:hover {
             transform: scale(1.05);
             box-shadow: 0 0 25px rgba(102, 126, 234, 0.6);
         }
         
-        #startBtn:active {
+        #startNormalBtn:active, #startCameraBtn:active {
             transform: scale(0.98);
         }
         
@@ -130,7 +139,8 @@
             <video id="webcamPreview" autoplay playsinline></video>
         </div>
         <input type="text" id="playerName" placeholder="Enter Your Name" maxlength="15">
-        <button id="startBtn">START CLIMBING</button>
+        <button id="startNormalBtn">Start Normal</button>
+        <button id="startCameraBtn">Start with Camera</button>
     </div>
     
     <script src="js/constants.js"></script>
