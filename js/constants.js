@@ -12,11 +12,12 @@ const BASE_JUMP = -10;
 const SPEED_MULTIPLIER = 0.5;
 const FALL_DELAY = 4000; // 4 seconds in milliseconds
 const WALL_WIDTH = 20; // Snow walls thickness
-const MIN_PLATFORM_GAP_Y = 40; // Minimum vertical gap between platforms
+const MIN_PLATFORM_GAP_Y = 50; // Minimum vertical gap between platforms
 const MOVING_PLATFORM_CHANCE = 0.06; // 6% moving platform chance
 const SPRING_CHANCE = 0.04; // 4% spring chance
 const STAR_CHANCE = 0.03; // 3% star power-up chance
 const STAR_DURATION = 360; // 6 seconds at 60fps
+const MAX_VEL_X = 8; // Maximum horizontal velocity to prevent NaN errors
 
 // Leaderboard Constants
 const LEADERBOARD_KEY = 'icyTowerLeaderboard';

@@ -19,6 +19,35 @@ function drawStar(x, y, points, outerRadius, innerRadius) {
     ctx.closePath();
 }
 
+// Helper function to draw a detailed spring
+function drawSpring(springX, springY) {
+    const coilWidth = 14;
+    const coilHeight = 16;
+    const coils = 6;
+    
+    // Draw dark gray base plate
+    ctx.fillStyle = '#404040';
+    ctx.fillRect(springX - 12, springY + coilHeight / 2, 24, 4);
+    
+    // Draw metallic zigzag coil
+    ctx.strokeStyle = '#C0C0C0'; // Shiny silver
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    
+    const startX = springX - coilWidth / 2;
+    const endX = springX + coilWidth / 2;
+    const stepY = coilHeight / coils;
+    
+    ctx.moveTo(startX, -coilHeight / 2);
+    for (let i = 0; i < coils; i++) {
+        const y1 = -coilHeight / 2 + (i * stepY) + stepY / 2;
+        const y2 = -coilHeight / 2 + (i + 1) * stepY;
+        ctx.lineTo(endX, y1);
+        ctx.lineTo(startX, y2);
+    }
+    ctx.stroke();
+}
+
 function drawSnowflakes() {
     ctx.fillStyle = 'white';
     gameState.snowflakes.forEach(flake => {
@@ -90,6 +119,18 @@ function drawGame() {
             const centerY = 160;
             const radius = 50;
             
+            // Pulsing glow effect around webcam
+            const glowPulse = Math.sin(Date.now() / 300) * 5 + 10;
+            ctx.save();
+            ctx.shadowColor = '#00d4ff';
+            ctx.shadowBlur = glowPulse;
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, radius + 3, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(0, 212, 255, 0.8)';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+            ctx.restore();
+            
             ctx.save();
             ctx.beginPath();
             ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
@@ -159,25 +200,33 @@ function drawGame() {
         const offsetY = (Math.random() - 0.5) * shakeStrength;
         ctx.translate(offsetX, offsetY);
     }
+    
+    // Theme transition flash effect (white flash when shake is from theme change)
+    if (gameState.screenShakeTimer > 10) {
+        const flashAlpha = (gameState.screenShakeTimer - 10) / 15;
+        ctx.fillStyle = `rgba(255, 255, 255, ${flashAlpha * 0.4})`;
+        ctx.fillRect(0, 0, GAME_WIDTH, gameHeight);
+    }
 
     // ============================================
-    // ATMOSPHERIC BACKGROUND (Theme-based)
+    // ATMOSPHERIC BACKGROUND (Theme-based with pulsing)
     // ============================================
+    const pulseIntensity = Math.sin(Date.now() / 1000) * 0.05; // Subtle 5% pulse
     let bgGradient;
     switch(gameState.currentTheme) {
         case 'fire':
             bgGradient = ctx.createLinearGradient(0, 0, 0, gameHeight);
-            bgGradient.addColorStop(0, '#4b0000');  // Dark Red at top
+            bgGradient.addColorStop(0, `rgb(${75 + pulseIntensity * 50}, 0, 0)`);   // Dark Red at top
             bgGradient.addColorStop(1, '#000000'); // Black at bottom
             break;
         case 'earth':
             bgGradient = ctx.createLinearGradient(0, 0, 0, gameHeight);
-            bgGradient.addColorStop(0, '#0b3d16');  // Deep Forest Green at top
+            bgGradient.addColorStop(0, `rgb(${11 + pulseIntensity * 20}, ${61 + pulseIntensity * 20}, ${22 + pulseIntensity * 20})`);  // Deep Forest Green at top
             bgGradient.addColorStop(1, '#3d2b1f'); // Dark Brown at bottom
             break;
         default: // ice
             bgGradient = ctx.createLinearGradient(0, 0, 0, gameHeight);
-            bgGradient.addColorStop(0, '#191970');  // Midnight Blue at top
+            bgGradient.addColorStop(0, `rgb(${25 + pulseIntensity * 20}, ${25 + pulseIntensity * 20}, ${112 + pulseIntensity * 20})`);  // Midnight Blue at top
             bgGradient.addColorStop(1, '#4682B4'); // Steel Blue at bottom
     }
     ctx.fillStyle = bgGradient;
@@ -301,7 +350,7 @@ function drawGame() {
     }
 
     // ============================================
-    // SCORE HUD
+    // SCORE HUD (Glassmorphism)
     // ============================================
     if (!gameState.isGameOver) {
         const hudX = 10;
@@ -310,10 +359,19 @@ function drawGame() {
         const hudHeight = 35;
         const hudRadius = 8;
 
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+        // Glassmorphism effect
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
         ctx.beginPath();
         ctx.roundRect(hudX, hudY, hudWidth, hudHeight, hudRadius);
         ctx.fill();
+        
+        // Neon border
+        ctx.strokeStyle = gameState.currentTheme === 'fire' ? '#FF4500' : 
+                         gameState.currentTheme === 'earth' ? '#228B22' : '#00d4ff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(hudX, hudY, hudWidth, hudHeight, hudRadius);
+        ctx.stroke();
 
         ctx.fillStyle = 'white';
         ctx.font = 'bold 18px Arial';
@@ -335,33 +393,58 @@ function drawGame() {
     }
 
     // ============================================
-    // COMBO TEXT DISPLAY + BAR
+    // COMBO TEXT DISPLAY + BAR (Enhanced)
     // ============================================
     if (gameState.comboTimer > 0) {
+        // Combo Power Bar
         const barX = GAME_WIDTH - WALL_WIDTH - 15;
         const barY = 20;
         const barWidth = 10;
         const barTotalHeight = gameHeight - 40;
         const barHeight = (gameState.comboTimer / gameState.maxComboTimer) * barTotalHeight;
         const barFillY = barY + (barTotalHeight - barHeight);
-
-        ctx.fillStyle = 'rgba(255, 165, 0, 0.9)';
+        
+        // Bar background
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+        ctx.fillRect(barX - 2, barY - 2, barWidth + 4, barTotalHeight + 4);
+        
+        // Bar fill with gradient based on combo count
+        const barGradient = ctx.createLinearGradient(0, barFillY, 0, barFillY + barHeight);
+        if (gameState.comboCount >= 10) {
+            barGradient.addColorStop(0, '#FF00FF');
+            barGradient.addColorStop(1, '#FF4500');
+        } else if (gameState.comboCount >= 5) {
+            barGradient.addColorStop(0, '#FFFF00');
+            barGradient.addColorStop(1, '#FF4500');
+        } else {
+            barGradient.addColorStop(0, '#FFA500');
+            barGradient.addColorStop(1, '#FF6347');
+        }
+        ctx.fillStyle = barGradient;
         ctx.fillRect(barX, barFillY, barWidth, barHeight);
-
+        
+        // Pulsating neon glow for combo text
         const baseFont = 16;
         const scaleUp = gameState.comboCount > 5 ? 1.3 : 1;
+        const glowPulse = Math.sin(Date.now() / 100) * 0.3 + 0.7;
+        
+        // Text glow
+        ctx.save();
+        ctx.shadowColor = '#FFFF00';
+        ctx.shadowBlur = 15 * glowPulse;
         ctx.fillStyle = '#FFFF00';
         ctx.font = 'bold ' + Math.floor(baseFont * scaleUp) + 'px Arial';
         ctx.textAlign = 'center';
         ctx.fillText(gameState.comboText, player.x + player.width / 2, player.y - 20);
+        ctx.restore();
         ctx.textAlign = 'left';
     }
 
     // ============================================
-    // DRAW PLATFORMS (Theme-based)
+    // DRAW PLATFORMS (Theme-based enhanced textures)
     // ============================================
     platforms.forEach(platform => {
-        let platformGradient, topColor, strokeColor;
+        let platformGradient, topColor, strokeColor, glowColor;
         
         switch(gameState.currentTheme) {
             case 'fire':
@@ -372,52 +455,95 @@ function drawGame() {
                 platformGradient.addColorStop(1, '#FF4500');  // Glowing orange top
                 topColor = '#FF4500';
                 strokeColor = '#1a1a1a';
+                glowColor = '#FF4500';
                 break;
             case 'earth':
-                // Mossy Rock (Dark Brown with bright green mossy top)
+                // Mossy Rock (Dark Brown with bright green mossy top + vines)
                 platformGradient = ctx.createLinearGradient(platform.x, platform.y + platform.height, platform.x, platform.y);
                 platformGradient.addColorStop(0, '#3d2b1f');  // Dark brown
                 platformGradient.addColorStop(0.6, '#4a3728'); // Brown
                 platformGradient.addColorStop(1, '#228B22');  // Bright green moss
                 topColor = '#228B22';
                 strokeColor = '#2F2F2F';
+                glowColor = null;
                 break;
             default: // ice
-                // Light Blue/White ice gradient
-                platformGradient = ctx.createLinearGradient(platform.x, platform.y + platform.height, platform.x, platform.y);
-                platformGradient.addColorStop(0, '#ADD8E6');
-                platformGradient.addColorStop(1, '#FFFFFF');
-                topColor = '#FFFFFF';
-                strokeColor = '#333333';
+                // Light Blue/White ice gradient with crystal shimmer
+                platformGradient = ctx.createRadialGradient(
+                    platform.x + platform.width / 2, platform.y + platform.height / 2, 0,
+                    platform.x + platform.width / 2, platform.y + platform.height / 2, platform.width / 2
+                );
+                platformGradient.addColorStop(0, '#FFFFFF');
+                platformGradient.addColorStop(0.5, '#ADD8E6');
+                platformGradient.addColorStop(1, '#87CEEB');
+                topColor = '#E0FFFF';
+                strokeColor = '#4169E1';
+                glowColor = '#87CEEB';
         }
 
+        // Draw platform body
         ctx.fillStyle = platformGradient;
         ctx.fillRect(platform.x, platform.y, platform.width, platform.height);
 
-        ctx.fillStyle = topColor;
-        ctx.fillRect(platform.x, platform.y, platform.width, 3);
+        // Theme-specific platform enhancements
+        if (gameState.currentTheme === 'fire') {
+            // Lava edge glow
+            ctx.shadowColor = glowColor;
+            ctx.shadowBlur = 15;
+            ctx.fillStyle = topColor;
+            ctx.fillRect(platform.x, platform.y, platform.width, 4);
+            ctx.shadowBlur = 0;
+            
+            // Dramatic shadow
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+            ctx.fillRect(platform.x, platform.y + platform.height - 3, platform.width, 3);
+        } else if (gameState.currentTheme === 'earth') {
+            // Draw small vines on top edge
+            ctx.fillStyle = '#32CD32';
+            for (let v = 0; v < platform.width; v += 15) {
+                const vineHeight = 3 + Math.sin(v) * 2;
+                ctx.fillRect(platform.x + v, platform.y - vineHeight + 2, 2, vineHeight);
+            }
+            
+            // Moss patches
+            ctx.fillStyle = '#90EE90';
+            for (let m = 0; m < 3; m++) {
+                const mx = platform.x + 10 + (m * platform.width / 4);
+                ctx.beginPath();
+                ctx.ellipse(mx, platform.y + 2, 4, 2, 0, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        } else {
+            // Ice crystal shimmer on top
+            ctx.fillStyle = topColor;
+            ctx.fillRect(platform.x, platform.y, platform.width, 3);
+            
+            // Crystal highlights
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+            ctx.beginPath();
+            ctx.moveTo(platform.x + 5, platform.y);
+            ctx.lineTo(platform.x + 8, platform.y - 3);
+            ctx.lineTo(platform.x + 11, platform.y);
+            ctx.fill();
+            
+            // Subtle glow
+            ctx.shadowColor = glowColor;
+            ctx.shadowBlur = 8;
+            ctx.strokeStyle = 'rgba(135, 206, 235, 0.3)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(platform.x, platform.y, platform.width, platform.height);
+            ctx.shadowBlur = 0;
+        }
 
         ctx.strokeStyle = strokeColor;
         ctx.lineWidth = 1;
         ctx.strokeRect(platform.x, platform.y, platform.width, platform.height);
 
         if (platform.hasSpring) {
-            // Draw zigzag spring coil
+            // Draw detailed spring using new function
             const springX = platform.x + platform.width / 2;
             const springY = platform.y - 8;
-            const coilWidth = 12;
-            const coilHeight = 10;
-            
-            ctx.strokeStyle = '#808080'; // metallic grey
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(springX - coilWidth / 2, springY - coilHeight / 2);
-            ctx.lineTo(springX, springY - coilHeight / 2);
-            ctx.lineTo(springX - coilWidth / 4, springY);
-            ctx.lineTo(springX + coilWidth / 4, springY);
-            ctx.lineTo(springX, springY + coilHeight / 2);
-            ctx.lineTo(springX - coilWidth / 2, springY + coilHeight / 2);
-            ctx.stroke();
+            drawSpring(springX, springY);
         }
 
         if (platform.hasStar) {
@@ -442,54 +568,126 @@ function drawGame() {
     });
 
     // ============================================
-    // DRAW PLAYER (Snowman)
+    // DRAW PLAYER (Elemental Golem)
+    // Stylized character with theme-based colors and animations
     // ============================================
     const centerX = player.x + player.width / 2;
     const bottomY = player.y + player.height;
-
-    const lowerRadius = player.width / 2;
-    const lowerCenterY = bottomY - lowerRadius;
+    
+    // Determine theme-based colors
+    let bodyColor, hairColor, eyeColor;
+    switch(gameState.currentTheme) {
+        case 'fire':
+            bodyColor = '#FF6B35'; // Orange-red
+            hairColor = '#FF4500'; // Red-orange flame
+            eyeColor = '#FFD700';  // Golden eyes
+            break;
+        case 'earth':
+            bodyColor = '#8B7355'; // Brown
+            hairColor = '#228B22'; // Green vines
+            eyeColor = '#90EE90';  // Light green
+            break;
+        default: // ice
+            bodyColor = '#87CEEB'; // Sky blue
+            hairColor = '#E0FFFF'; // Ice crystal
+            eyeColor = '#000080';  // Dark blue
+    }
+    
+    // Bobbing animation based on frame/time
+    const bobOffset = Math.sin(Date.now() / 150) * 2;
+    const bodyY = bottomY - 10 + bobOffset;
+    const bodyWidth = player.width;
+    const bodyHeight = player.height - 2;
+    
+    // Draw body (rounded rectangle - Golem torso)
+    ctx.fillStyle = bodyColor;
+    ctx.beginPath();
+    ctx.roundRect(centerX - bodyWidth / 2, bodyY - bodyHeight, bodyWidth, bodyHeight, 4);
+    ctx.fill();
+    
+    // Body highlight (top edge)
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+    ctx.fillRect(centerX - bodyWidth / 2, bodyY - bodyHeight, bodyWidth, 4);
+    
+    // Draw arms (short stubby arms)
+    ctx.fillStyle = bodyColor;
+    ctx.beginPath();
+    ctx.roundRect(centerX - bodyWidth / 2 - 4, bodyY - bodyHeight + 6, 4, 8, 2); // Left arm
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect(centerX + bodyWidth / 2, bodyY - bodyHeight + 6, 4, 8, 2); // Right arm
+    ctx.fill();
+    
+    // Draw legs (short stubby legs)
+    ctx.beginPath();
+    ctx.roundRect(centerX - bodyWidth / 3, bodyY - 4, 5, 6, 2); // Left leg
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect(centerX + bodyWidth / 3 - 5, bodyY - 4, 5, 6, 2); // Right leg
+    ctx.fill();
+    
+    // Draw eyes (large, expressive)
+    const eyeY = bodyY - bodyHeight + 8 + bobOffset;
+    const eyeSize = 4;
+    const eyeSpacing = 5;
+    
+    // Left eye white
     ctx.fillStyle = 'white';
     ctx.beginPath();
-    ctx.arc(centerX, lowerCenterY, lowerRadius, 0, Math.PI * 2);
+    ctx.arc(centerX - eyeSpacing, eyeY, eyeSize + 1, 0, Math.PI * 2);
     ctx.fill();
-
-    const upperRadius = player.width / 3;
-    const upperCenterY = lowerCenterY - lowerRadius - upperRadius + 2;
-    ctx.fillStyle = 'white';
+    // Right eye white
     ctx.beginPath();
-    ctx.arc(centerX, upperCenterY, upperRadius, 0, Math.PI * 2);
+    ctx.arc(centerX + eyeSpacing, eyeY, eyeSize + 1, 0, Math.PI * 2);
     ctx.fill();
-
-    const eyeOffsetX = upperRadius * 0.3;
-    const eyeOffsetY = upperRadius * 0.2;
-    const eyeRadius = 2;
-    ctx.fillStyle = 'black';
+    
+    // Left eye pupil
+    ctx.fillStyle = eyeColor;
     ctx.beginPath();
-    ctx.arc(centerX - eyeOffsetX, upperCenterY - eyeOffsetY, eyeRadius, 0, Math.PI * 2);
+    ctx.arc(centerX - eyeSpacing, eyeY, eyeSize, 0, Math.PI * 2);
     ctx.fill();
+    // Right eye pupil
     ctx.beginPath();
-    ctx.arc(centerX + eyeOffsetX, upperCenterY - eyeOffsetY, eyeRadius, 0, Math.PI * 2);
+    ctx.arc(centerX + eyeSpacing, eyeY, eyeSize, 0, Math.PI * 2);
     ctx.fill();
-
-    const noseLength = upperRadius * 0.5;
-    const noseBaseY = upperCenterY + upperRadius * 0.1;
-    ctx.strokeStyle = 'orange';
-    ctx.lineWidth = 2;
+    
+    // Draw hair (flame/ice spike based on theme)
+    const hairY = bodyY - bodyHeight - 2 + bobOffset;
+    ctx.fillStyle = hairColor;
     ctx.beginPath();
-    ctx.moveTo(centerX, noseBaseY);
-    ctx.lineTo(centerX + noseLength, noseBaseY + 2);
-    ctx.stroke();
+    if (gameState.currentTheme === 'fire') {
+        // Flame hair - triangle spikes
+        ctx.moveTo(centerX - 4, hairY);
+        ctx.lineTo(centerX - 2, hairY - 8);
+        ctx.lineTo(centerX, hairY - 2);
+        ctx.lineTo(centerX + 2, hairY - 10);
+        ctx.lineTo(centerX + 4, hairY);
+    } else if (gameState.currentTheme === 'earth') {
+        // Vine/leaf hair - small leaf shapes
+        ctx.ellipse(centerX - 3, hairY - 4, 3, 5, -0.3, 0, Math.PI * 2);
+        ctx.ellipse(centerX + 3, hairY - 4, 3, 5, 0.3, 0, Math.PI * 2);
+        ctx.ellipse(centerX, hairY - 6, 2, 4, 0, 0, Math.PI * 2);
+    } else {
+        // Ice crystal hair - pointed spikes
+        ctx.moveTo(centerX - 3, hairY);
+        ctx.lineTo(centerX - 4, hairY - 7);
+        ctx.lineTo(centerX, hairY - 3);
+        ctx.lineTo(centerX + 4, hairY - 8);
+        ctx.lineTo(centerX + 3, hairY);
+    }
+    ctx.fill();
 
     // ============================================
     // STAR POWER-UP EFFECT: Glowing Player
     // ============================================
     if (gameState.starTimer > 0) {
-        const glowRadius = lowerRadius + 6;
-        ctx.strokeStyle = `rgba(255, 215, 0, ${0.7 * (gameState.starTimer / 360)})`; // golden glow
-        ctx.lineWidth = 3;
+        const centerY = player.y + player.height / 2;
+        const glowRadiusX = (player.width / 2) + 12;
+        const glowRadiusY = (player.height / 2) + 8;
+        ctx.strokeStyle = `rgba(255, 215, 0, ${0.7 + Math.sin(Date.now() / 100) * 0.3})`; // pulsing golden glow
+        ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.arc(centerX, lowerCenterY, glowRadius, 0, Math.PI * 2);
+        ctx.ellipse(centerX, centerY, glowRadiusX, glowRadiusY, 0, 0, Math.PI * 2);
         ctx.stroke();
     }
 
@@ -511,40 +709,56 @@ function drawGame() {
         const startX = GAME_WIDTH / 2;
 
         ctx.fillStyle = '#FF4444';
-        ctx.font = 'bold 20px Arial';
+        ctx.font = 'bold 40px Arial';
         ctx.textAlign = 'center';
-        ctx.fillText('GAME OVER', startX, 30);
+        ctx.fillText('GAME OVER', startX, 80);
 
         ctx.fillStyle = 'white';
-        ctx.font = '14px Arial';
-        ctx.fillText('Your Score: ' + gameState.score, startX, 60);
+        ctx.font = '24px Arial';
+        ctx.fillText('Your Score: ' + gameState.score, startX, 130);
 
         ctx.fillStyle = '#00FF00';
-        ctx.font = '14px Arial';
-        ctx.fillText('Press R to Restart', startX, 85);
+        ctx.font = '20px Arial';
+        ctx.fillText('Press R to Restart', startX, 170);
 
         ctx.fillStyle = '#FFD700';
-        ctx.font = 'bold 14px Arial';
-        ctx.fillText('TOP 10 SCORES', startX, 115);
+        ctx.font = 'bold 24px Arial';
+        ctx.fillText('TOP 10 SCORES', startX, 230);
 
         const highScores = getLeaderboard();
 
-        ctx.fillStyle = 'white';
-        ctx.font = '11px Arial';
+        ctx.font = '18px Arial';
 
         if (highScores.length === 0) {
-            ctx.fillText('No scores yet', startX, 135);
+            ctx.fillText('No scores yet', startX, 270);
         } else {
+            // Draw header row
+            ctx.fillStyle = '#AAAAAA';
+            ctx.fillText('#', startX - 80, 270);
+            ctx.fillText('Name', startX - 30, 270);
+            ctx.fillText('Score', startX + 60, 270);
+            
             for (let i = 0; i < highScores.length; i++) {
                 const entry = highScores[i];
                 const name = entry.name || 'Guest';
                 const score = entry.score || 0;
                 
-                // Color code: name in yellow, score in white
-                ctx.fillStyle = '#FFD700'; // Gold for name
-                ctx.fillText((i + 1) + '. ' + name, startX - 50, 130 + (i * 12));
-                ctx.fillStyle = '#FFFFFF'; // White for score
-                ctx.fillText(score.toString(), startX + 30, 130 + (i * 12));
+                // Gold glow for top 3
+                if (i < 3) {
+                    ctx.save();
+                    ctx.shadowColor = '#FFD700';
+                    ctx.shadowBlur = 8;
+                    ctx.fillStyle = '#FFD700'; // Gold for name
+                    ctx.fillText((i + 1) + '. ' + name, startX - 80, 300 + (i * 25));
+                    ctx.fillStyle = '#FFFFFF'; // White for score
+                    ctx.fillText(score.toString(), startX + 60, 300 + (i * 25));
+                    ctx.restore();
+                } else {
+                    ctx.fillStyle = '#C0C0C0'; // Silver for 4th+
+                    ctx.fillText((i + 1) + '. ' + name, startX - 80, 300 + (i * 25));
+                    ctx.fillStyle = '#E0E0E0';
+                    ctx.fillText(score.toString(), startX + 60, 300 + (i * 25));
+                }
             }
         }
 

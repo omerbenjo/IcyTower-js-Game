@@ -331,12 +331,12 @@ function generatePlatforms() {
     const baseWidth = getPlatformWidth();
     let currentY = platforms[0].y;
 
-    for (let i = 1; i < 10; i++) {
+    for (let i = 1; i < 20; i++) {
         currentY -= MIN_PLATFORM_GAP_Y;
 
-        // Absolute platform clamping - ensure never overlapping walls
+        // Absolute platform clamping - ensure never overlapping walls (with 5px safety buffer)
         const availableWidth = GAME_WIDTH - (WALL_WIDTH * 2) - baseWidth;
-        const newX = WALL_WIDTH + Math.random() * availableWidth;
+        const newX = Math.max(WALL_WIDTH + 5, Math.min(WALL_WIDTH + 5 + Math.random() * (availableWidth - 10), GAME_WIDTH - WALL_WIDTH - baseWidth - 5));
 
         const r = Math.random();
         const isMoving = r < MOVING_PLATFORM_CHANCE;
@@ -389,6 +389,7 @@ function resetGame() {
     gameState.hasSavedScore = false; // CRITICAL: Allow saving again
     gameState.currentTheme = 'ice'; // Reset to default theme
     gameState.screenShakeTimer = 0; // Reset screen shake
+    gameState.starTimer = 0; // Reset star power-up
 
     // Reset Coyote Time & Jump Buffering counters
     gameState.coyoteCounter = 0;
@@ -685,7 +686,7 @@ function updateGame() {
         }
     }
 
-    // Horizontal movement - Device Tilt (with deadzone)
+    // Horizontal movement - Device Tilt (with deadzone and wall safety)
     if (gameState.deviceGamma !== null && gameState.deviceGamma !== 0) {
         const deadzone = 5; // Ignore tilt within ±5 degrees
         const tilt = gameState.deviceGamma;
@@ -706,6 +707,10 @@ function updateGame() {
             }
         }
     }
+    
+    // Cap velocity to prevent wall clipping (with safety buffer)
+    const maxVelX = MAX_VEL_X || player.speed;
+    player.velX = Math.max(-maxVelX, Math.min(player.velX, maxVelX));
 
     // Apply friction and gravity
     player.velX *= FRICTION;
@@ -714,9 +719,13 @@ function updateGame() {
     // Update position
     player.x += player.velX;
     player.y += player.velY;
-    if (isNaN(player.y)) {
-        console.error('Player y became NaN, resetting');
+    
+    // Safety check: if player position becomes NaN, reset to center
+    if (isNaN(player.x) || isNaN(player.y)) {
+        console.error('Player position became NaN, resetting to center');
+        player.x = GAME_WIDTH / 2;
         player.y = gameHeight - 150;
+        player.velX = 0;
         player.velY = 0;
     }
 
@@ -743,7 +752,7 @@ function updateGame() {
     // When player climbs, the world scrolls down
     // Higher jumps = more points
     // ============================================
-    if (player.y < gameHeight / 4) {
+    if (player.y < gameHeight / 2) {
         // Calculate scroll amount based on velocity
         const scrollAmount = Math.abs(player.velY);
         player.y += scrollAmount;
@@ -764,12 +773,12 @@ function updateGame() {
                 const newY = highest - MIN_PLATFORM_GAP_Y;
                 platform.y = newY;
                 
-                // Absolute platform clamping - ensure never overlapping walls
+                // Absolute platform clamping - ensure never overlapping walls (with 5px safety buffer)
                 const platformWidth = getPlatformWidth();
                 const availableWidth = GAME_WIDTH - (WALL_WIDTH * 2) - platformWidth;
-                const newX = WALL_WIDTH + Math.random() * availableWidth;
+                const newX = WALL_WIDTH + 5 + Math.random() * (availableWidth - 10);
                 // Extra padding to ensure milestone text doesn't clip walls
-                platform.x = Math.max(WALL_WIDTH + 10, Math.min(newX, GAME_WIDTH - WALL_WIDTH - platformWidth - 10));
+                platform.x = Math.max(WALL_WIDTH + 5, Math.min(newX, GAME_WIDTH - WALL_WIDTH - platformWidth - 5));
                 platform.touchTime = null;
 
                 const r = Math.random();
@@ -842,12 +851,16 @@ function updateGame() {
     // ============================================
     let onPlatform = false;
     platforms.forEach(platform => {
+        // Fix high-speed collision tunneling by checking previous frame position
+        const prevBottom = player.y + player.height - player.velY;
+        const currBottom = player.y + player.height;
+        
         if (
+            player.velY > 0 && // Player is falling
+            player.x + player.width > platform.x && // Horizontal overlap
             player.x < platform.x + platform.width &&
-            player.x + player.width > platform.x &&
-            player.y + player.height > platform.y &&
-            player.y + player.height < platform.y + platform.height &&
-            player.velY >= 0
+            currBottom >= platform.y && // Current below platform top
+            prevBottom <= platform.y + 10 // Previous was at or above platform (with tolerance)
         ) {
             player.jumping = false;
             player.velY = 0;
