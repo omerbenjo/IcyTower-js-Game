@@ -13,6 +13,10 @@ const SPEED_MULTIPLIER = 0.5;
 const FALL_DELAY = 4000; // 4 seconds in milliseconds
 const WALL_WIDTH = 20; // Snow walls thickness
 const MIN_PLATFORM_GAP_Y = 40; // Minimum vertical gap between platforms
+const MOVING_PLATFORM_CHANCE = 0.06; // 6% moving platform chance
+const SPRING_CHANCE = 0.04; // 4% spring chance
+const STAR_CHANCE = 0.03; // 3% star power-up chance
+const STAR_DURATION = 360; // 6 seconds at 60fps
 
 // Leaderboard Constants
 const LEADERBOARD_KEY = 'icyTowerLeaderboard';
@@ -61,7 +65,14 @@ let gameState = {
     squashStretchScale: 1,     // Scale factor (1 = normal, >1 = stretch, <1 = squash)
     // Snowflakes for simple falling snow particles
     snowflakes: [],
-    snowflakeSpawnCounter: 0  // Counter to track when to spawn new snowflakes
+    snowflakeSpawnCounter: 0,  // Counter to track when to spawn new snowflakes
+    // Star Power-Up
+    starTimer: 0,  // Invincibility timer when star is active (in frames)
+    // Theme System
+    currentTheme: 'ice',  // Cycles: ice -> fire -> earth (every 100 platforms)
+    // Player Info
+    playerName: 'Guest',  // Player's entered name
+    isStarted: false  // Whether game has started (true after clicking START)
 };
 
 // Player and platform state

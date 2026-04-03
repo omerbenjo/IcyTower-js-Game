@@ -40,32 +40,25 @@ function getFallDelay() {
     return Math.max(1500, 4000 - (level * 500)); // Min 1500ms
 }
 
-function getEnemySpawnChance() {
-    const level = getDifficultyLevel();
-    return Math.min(MAX_ENEMY_SPAWN_CHANCE, BASE_ENEMY_SPAWN_CHANCE + (level * 0.03));
-}
-
 // Create an enemy on a platform
 function createEnemy(platform) {
-    console.log('Creating enemy on platform');
     // Don't spawn on starting floor
     if (platform.isStartingFloor) return;
 
-    // Dynamic spawn chance based on difficulty
-    const spawnChance = getEnemySpawnChance();
-    if (Math.random() > spawnChance) return;
-
-    // Assign random color and corresponding properties
-    const colors = ['red', 'green', 'blue'];
-    const color = colors[Math.floor(Math.random() * 3)];
+    // Assign weighted color and corresponding properties
+    const r = Math.random();
+    let color;
     let behaviorType;
     const ENEMY_SIZE = 30; // Standardized enemy size for all types
-    
-    if (color === 'red') {
+
+    if (r < 0.5) {
+        color = 'red';
         behaviorType = ENEMY_TYPES.STATIC;
-    } else if (color === 'green') {
-        behaviorType = ENEMY_TYPES.STATIC; // Big Boss style, static
-    } else { // blue
+    } else if (r < 0.9) {
+        color = 'green';
+        behaviorType = ENEMY_TYPES.PATROL;
+    } else {
+        color = 'blue';
         behaviorType = ENEMY_TYPES.SHOOTER;
     }
 
@@ -85,7 +78,6 @@ function createEnemy(platform) {
     };
 
     gameState.enemies.push(enemy);
-    console.log('Enemy created:', enemy);
 }
 
 // Create a bullet from a shooter enemy
@@ -150,27 +142,38 @@ function updateEnemiesAndBullets() {
     // ============================================
     // COLLISION DETECTION: Player vs Enemies & Bullets
     // ============================================
-    gameState.enemies.forEach(enemy => {
+    gameState.enemies.forEach((enemy, index) => {
         if (checkCollision(player, enemy)) {
-            triggerGameOver();
+            if (gameState.starTimer > 0) {
+                // Invincible: remove enemy
+                gameState.enemies.splice(index, 1);
+            } else {
+                triggerGameOver();
+            }
         }
     });
 
-    gameState.bullets.forEach(bullet => {
+    gameState.bullets.forEach((bullet, index) => {
         // Check collision with player (circle vs rectangle)
         if (bullet.x > player.x && bullet.x < player.x + player.width &&
             bullet.y > player.y && bullet.y < player.y + player.height) {
-            triggerGameOver();
+            if (gameState.starTimer > 0) {
+                // Invincible: remove bullet
+                gameState.bullets.splice(index, 1);
+            } else {
+                triggerGameOver();
+            }
         }
     });
 }
 
-// Simple rectangle collision check
+// Simple rectangle collision check with balanced hitbox (5px padding)
 function checkCollision(rect1, rect2) {
-    return rect1.x < rect2.x + rect2.width &&
-           rect1.x + rect1.width > rect2.x &&
-           rect1.y < rect2.y + rect2.height &&
-           rect1.y + rect1.height > rect2.y;
+    const padding = 5;
+    return (rect1.x + padding) < (rect2.x + rect2.width - padding) &&
+           (rect1.x + rect1.width - padding) > (rect2.x + padding) &&
+           (rect1.y + padding) < (rect2.y + rect2.height - padding) &&
+           (rect1.y + rect1.height - padding) > (rect2.y + padding);
 }
 
 // Move enemies with platforms during scroll
@@ -292,9 +295,15 @@ function generatePlatforms() {
     for (let i = 1; i < 10; i++) {
         currentY -= MIN_PLATFORM_GAP_Y;
 
-        const newX = WALL_WIDTH + (i % 2 === 0
-            ? 10
-            : (GAME_WIDTH - WALL_WIDTH - baseWidth - 10));
+        // Absolute platform clamping - ensure never overlapping walls
+        const availableWidth = GAME_WIDTH - (WALL_WIDTH * 2) - baseWidth;
+        const newX = WALL_WIDTH + Math.random() * availableWidth;
+
+        const r = Math.random();
+        const isMoving = r < MOVING_PLATFORM_CHANCE;
+        const hasSpring = !isMoving && r < (MOVING_PLATFORM_CHANCE + SPRING_CHANCE);
+        const hasStar = !isMoving && !hasSpring && r < (MOVING_PLATFORM_CHANCE + SPRING_CHANCE + STAR_CHANCE);
+        const hasEnemy = !isMoving && !hasSpring && !hasStar && r < (MOVING_PLATFORM_CHANCE + SPRING_CHANCE + STAR_CHANCE + 0.05);
 
         platforms.push({
             x: newX,
@@ -303,10 +312,18 @@ function generatePlatforms() {
             height: 10,
             touchTime: null,
             isStartingFloor: false,
-            number: i
+            number: i,
+            isMoving: isMoving,
+            startX: isMoving ? newX : null,
+            startY: isMoving ? currentY : null,
+            moveOffset: isMoving ? 0 : null,
+            hasSpring: hasSpring,
+            hasStar: hasStar
         });
 
-        createEnemy(platforms[platforms.length - 1]);
+        if (hasEnemy && i >= 3) {
+            createEnemy(platforms[platforms.length - 1]);
+        }
     }
 }
 
@@ -331,6 +348,8 @@ function resetGame() {
     gameState.isGameOver = false;
     gameState.score = 0;
     gameState.hasSavedScore = false; // CRITICAL: Allow saving again
+    gameState.currentTheme = 'ice'; // Reset to default theme
+    gameState.screenShakeTimer = 0; // Reset screen shake
 
     // Reset Coyote Time & Jump Buffering counters
     gameState.coyoteCounter = 0;
@@ -388,18 +407,21 @@ function saveScoreToLeaderboard(newScore) {
         return;
     }
     
+    // Get player name (default to 'Player' if not set)
+    const playerName = gameState.playerName || 'Player';
+    
     // Step 1: Parse existing scores from localStorage
     let highScores = JSON.parse(localStorage.getItem(LEADERBOARD_KEY));
     if (highScores === null) {
         highScores = []; // Initialize empty array if none exist
     }
     
-    // Step 2: Push the new score
-    highScores.push(newScore);
+    // Step 2: Push the new score as object
+    highScores.push({ name: playerName, score: newScore });
     
-    // Step 3: Sort descending (highest to lowest)
+    // Step 3: Sort descending by score (highest to lowest)
     highScores.sort(function(a, b) {
-        return b - a;
+        return b.score - a.score;
     });
     
     // Step 4: Slice to keep only top 10
@@ -416,8 +438,108 @@ function saveScoreToLeaderboard(newScore) {
 
 // Load scores from localStorage
 function getLeaderboard() {
-    return JSON.parse(localStorage.getItem(LEADERBOARD_KEY)) || [];
+    const rawData = localStorage.getItem(LEADERBOARD_KEY);
+    if (!rawData) return [];
+    
+    const data = JSON.parse(rawData);
+    
+    // Handle old format (array of numbers) - convert to new format
+    if (Array.isArray(data)) {
+        // Check if it's old format (all numbers) or new format (objects)
+        const isOldFormat = data.length > 0 && typeof data[0] === 'number';
+        
+        if (isOldFormat) {
+            // Convert old numbers to new object format
+            const newData = data.map(score => ({
+                name: 'Legacy',
+                score: score
+            }));
+            // Save converted data
+            localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(newData));
+            return newData;
+        }
+    }
+    
+    return data || [];
 }
+
+// ============================================
+// CAMERA / WEBCAM FUNCTIONALITY
+// ============================================
+let webcamStream = null;
+
+// Camera stream is transient (live only) and never stored locally or remotely.
+// Setup webcam capture
+async function setupCamera() {
+    try {
+        const videoElement = document.getElementById('webcamPreview');
+        if (!videoElement) return;
+        
+        webcamStream = await navigator.mediaDevices.getUserMedia({ 
+            video: { 
+                width: { ideal: 320 },
+                height: { ideal: 240 },
+                facingMode: 'user'
+            } 
+        });
+        videoElement.srcObject = webcamStream;
+        console.log('Webcam initialized');
+    } catch (err) {
+        console.log('Webcam not available:', err);
+    }
+}
+
+// Start the game when player clicks START
+function startGame() {
+    // Get player name from input
+    const nameInput = document.getElementById('playerName');
+    if (nameInput && nameInput.value.trim()) {
+        gameState.playerName = nameInput.value.trim();
+    } else {
+        gameState.playerName = 'Guest';
+    }
+    
+    // Mark game as started
+    gameState.isStarted = true;
+    
+    // Hide start screen
+    const startScreen = document.getElementById('startScreen');
+    if (startScreen) {
+        startScreen.style.display = 'none';
+    }
+    
+    // Resume audio context (required for Safari)
+    if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+    }
+    
+    // Start background music
+    if (!gameState.musicStarted) {
+        bgMusic.play().catch(() => {});
+        gameState.musicStarted = true;
+    }
+    
+    // Initialize platforms and set player position
+    initializePlatforms();
+    player.x = GAME_WIDTH / 2;
+    player.y = platforms[0].y - player.height;
+    
+    console.log('Game started with name:', gameState.playerName);
+}
+
+// Initialize start button when DOM is ready
+function initStartButton() {
+    const startBtn = document.getElementById('startBtn');
+    if (startBtn) {
+        startBtn.addEventListener('click', startGame);
+    }
+    
+    // Also setup camera
+    setupCamera();
+}
+
+// Call initialization when script loads
+initStartButton();
 
 // ============================================
 // UPDATE GAME
@@ -451,6 +573,10 @@ function updateGame() {
             // Lerp scale back to 1
             gameState.squashStretchScale += (1 - gameState.squashStretchScale) * 0.2;
         }
+        // Decrement screen shake timer even when game is over
+        if (gameState.screenShakeTimer > 0) {
+            gameState.screenShakeTimer--;
+        }
         return;
     }
     // ============================================
@@ -468,6 +594,14 @@ function updateGame() {
         gameState.squashStretchScale += (1 - gameState.squashStretchScale) * 0.2;
     } else {
         gameState.squashStretchScale = 1;
+    }
+
+    // ============================================
+    // UPDATE SCREEN SHAKE TIMER
+    // Decay back to normal
+    // ============================================
+    if (gameState.screenShakeTimer > 0) {
+        gameState.screenShakeTimer--;
     }
 
     // ============================================
@@ -501,6 +635,24 @@ function updateGame() {
     }
 
     // ============================================
+    // MOVING PLATFORM LOGIC (horizontal sine movement)
+    // ============================================
+    platforms.forEach(platform => {
+        if (platform.isMoving) {
+            const newX = platform.startX + Math.sin(Date.now() / 1000) * 50;
+            const deltaX = newX - platform.x;
+            platform.x = newX;
+
+            // Keep enemies on moving platform attached
+            gameState.enemies.forEach(enemy => {
+                if (enemy.platformRef === platform) {
+                    enemy.x += deltaX;
+                }
+            });
+        }
+    });
+
+    // ============================================
     // SCREEN SCROLL & SCORING
     // When player climbs, the world scrolls down
     // Higher jumps = more points
@@ -516,19 +668,50 @@ function updateGame() {
         // Scroll all platforms down
         platforms.forEach(platform => {
             platform.y += scrollAmount;
+            if (platform.isMoving) {
+                platform.startY += scrollAmount;
+            }
 
-                // Reset platforms that go off-screen
+            // Reset platforms that go off-screen
             if (platform.y > gameHeight) {
                 const highest = Math.min(...platforms.map(p => p.y));
                 const newY = highest - MIN_PLATFORM_GAP_Y;
                 platform.y = newY;
-                platform.x = WALL_WIDTH + Math.random() * (GAME_WIDTH - WALL_WIDTH * 2 - getPlatformWidth());
+                
+                // Absolute platform clamping - ensure never overlapping walls
+                const platformWidth = getPlatformWidth();
+                const availableWidth = GAME_WIDTH - (WALL_WIDTH * 2) - platformWidth;
+                const newX = WALL_WIDTH + Math.random() * availableWidth;
+                // Extra padding to ensure milestone text doesn't clip walls
+                platform.x = Math.max(WALL_WIDTH + 10, Math.min(newX, GAME_WIDTH - WALL_WIDTH - platformWidth - 10));
                 platform.touchTime = null;
+
+                const r = Math.random();
+                platform.isMoving = r < MOVING_PLATFORM_CHANCE;
+                platform.hasSpring = !platform.isMoving && r < (MOVING_PLATFORM_CHANCE + SPRING_CHANCE);
+                platform.hasStar = !platform.isMoving && !platform.hasSpring && r < (MOVING_PLATFORM_CHANCE + SPRING_CHANCE + STAR_CHANCE);
+                platform.startY = platform.isMoving ? newY : null;
+                platform.startX = platform.isMoving ? platform.x : null;
+                platform.moveOffset = platform.isMoving ? 0 : null;
 
                 platformCounter++;
                 platform.number = platformCounter;
 
-                createEnemy(platform);
+                // Theme cycling: every 100 platforms (0-100 ice, 100-200 fire, 200-300 earth)
+                const themeIndex = Math.floor((platformCounter % 300) / 100);
+                const newTheme = themeIndex === 0 ? 'ice' : themeIndex === 1 ? 'fire' : 'earth';
+                if (newTheme !== gameState.currentTheme) {
+                    gameState.currentTheme = newTheme;
+                    gameState.screenShakeTimer = 15;
+                    if (typeof playHitSound === 'function') {
+                        playHitSound();
+                    }
+                }
+
+                const hasEnemy = !platform.isMoving && !platform.hasSpring && !platform.hasStar && r < (MOVING_PLATFORM_CHANCE + SPRING_CHANCE + STAR_CHANCE + 0.05);
+                if (hasEnemy && platformCounter >= 3) {
+                    createEnemy(platform);
+                }
             }
         });
 
@@ -566,18 +749,6 @@ function updateGame() {
     cleanupEnemies();
 
     // ============================================
-    // CANVAS EDGES & WALL COLLISION
-    // Player bounces off snow walls instead of passing through
-    // ============================================
-    if (player.x <= WALL_WIDTH) {
-        player.x = WALL_WIDTH;
-        player.velX = -player.velX * 0.5;
-    } else if (player.x >= GAME_WIDTH - WALL_WIDTH - player.width) {
-        player.x = GAME_WIDTH - WALL_WIDTH - player.width;
-        player.velX = -player.velX * 0.5;
-    }
-
-    // ============================================
     // PLATFORM COLLISION & COMBO SYSTEM
     // Landing on a platform starts the 4-second timer
     // Also handles jump buffering - immediate jump on landing if buffer active
@@ -596,6 +767,29 @@ function updateGame() {
             player.velY = 0;
             player.y = platform.y - player.height;
             onPlatform = true;
+
+            if (platform.isMoving) {
+                player.y = platform.y - player.height;
+                // Fluid movement: apply delta instead of overriding x
+                // Store previous x and apply delta for walking ability
+                if (platform.prevX !== undefined) {
+                    const deltaX = platform.x - platform.prevX;
+                    player.x += deltaX;
+                }
+                platform.prevX = platform.x;
+                // Clamp player x to stay within walls when attached to moving platform
+                player.x = Math.max(WALL_WIDTH, Math.min(player.x, GAME_WIDTH - WALL_WIDTH - player.width));
+            }
+
+            if (platform.hasSpring) {
+                player.velY = BASE_JUMP * 2; // strong spring bounce
+                gameState.squashStretchScale = 1.6;
+                if (typeof playTone === 'function') {
+                    playTone(800, 'square', 0.1);
+                } else {
+                    playJumpSound();
+                }
+            }
             
             // ============================================
             // COMBO SYSTEM: Check if player jumped multiple floors
@@ -632,6 +826,14 @@ function updateGame() {
             
             // Update last platform number
             gameState.lastPlatformNumber = platform.number;
+            
+            // ============================================
+            // STAR POWER-UP COLLECTION
+            // ============================================
+            if (platform.hasStar) {
+                gameState.starTimer = STAR_DURATION;
+                platform.hasStar = false;
+            }
             
             // Start 4-second countdown (EXCEPT for starting floor)
             if (platform.touchTime === null && !platform.isStartingFloor) {
@@ -709,6 +911,13 @@ function updateGame() {
     }
 
     // ============================================
+    // UPDATE STAR TIMER
+    // ============================================
+    if (gameState.starTimer > 0) {
+        gameState.starTimer--;
+    }
+
+    // ============================================
     // 4-SECOND FALLING RULE (Dynamic based on difficulty)
     // Platforms fall after delay (starts at 4000ms, min 1500ms)
     // ============================================
@@ -727,6 +936,19 @@ function updateGame() {
             }
         }
     });
+
+    // ============================================
+    // CANVAS EDGES & WALL COLLISION
+    // Player bounces off snow walls instead of passing through
+    // Must be at the END of updateGame to catch any platform attachment pushing
+    // ============================================
+    if (player.x <= WALL_WIDTH) {
+        player.x = WALL_WIDTH;
+        player.velX = -player.velX * 0.5;
+    } else if (player.x >= GAME_WIDTH - WALL_WIDTH - player.width) {
+        player.x = GAME_WIDTH - WALL_WIDTH - player.width;
+        player.velX = -player.velX * 0.5;
+    }
 }
 
 // ============================================
@@ -747,12 +969,17 @@ function gameLoop(timestamp) {
 
     accumulator += deltaTime;
 
-    // Fixed timestep updates
+    // Fixed timestep updates - only when game has started
     let iterations = 0;
-    while (accumulator >= FRAME_TIME && iterations < 10) {
-        updateGame();
-        accumulator -= FRAME_TIME;
-        iterations++;
+    if (gameState.isStarted) {
+        while (accumulator >= FRAME_TIME && iterations < 10) {
+            updateGame();
+            accumulator -= FRAME_TIME;
+            iterations++;
+        }
+    } else {
+        // Reset accumulator when not started to prevent burst on start
+        accumulator = 0;
     }
 
     // Draw at screen refresh rate
