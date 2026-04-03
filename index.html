@@ -20,18 +20,21 @@
         /* Start Screen Overlay */
         #startScreen {
             position: absolute;
-            top: 0;
+            top: 50%;
             left: 50%;
-            transform: translateX(-50%);
-            width: 500px;
-            height: 600px;
+            transform: translate(-50%, -50%);
+            width: 80%;
+            max-width: 400px;
+            height: auto;
+            min-height: 400px;
             display: flex;
             flex-direction: column;
             justify-content: center;
             align-items: center;
             gap: 20px;
+            padding: 30px 20px;
             z-index: 100;
-            background: rgba(20, 30, 48, 0.6);
+            background: rgba(20, 30, 48, 0.8);
             backdrop-filter: blur(10px);
             -webkit-backdrop-filter: blur(10px);
             border-radius: 16px;
@@ -40,9 +43,10 @@
         }
         
         #playerName {
-            width: 280px;
+            width: 80%;
+            max-width: 280px;
             padding: 15px;
-            font-size: 18px;
+            font-size: 16px;
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             border: 2px solid #00d4ff;
             border-radius: 12px;
@@ -64,9 +68,10 @@
         }
         
         #startBtn {
-            width: 280px;
+            width: 80%;
+            max-width: 280px;
             padding: 15px 30px;
-            font-size: 20px;
+            font-size: 18px;
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
             font-weight: bold;
             color: #ffffff;
@@ -94,8 +99,8 @@
         }
         
         #webcamContainer {
-            width: 120px;
-            height: 120px;
+            width: 100px;
+            height: 100px;
             border-radius: 50%;
             border: 3px solid #00d4ff;
             overflow: hidden;
@@ -144,8 +149,30 @@
         function resizeCanvas() {
             ratio = window.devicePixelRatio || 1;
             
-            // Calculate height to maintain aspect ratio
-            gameHeight = window.innerHeight * (GAME_WIDTH / window.innerWidth);
+            // Calculate dimensions to maintain 5:6 aspect ratio and fit screen
+            const aspectRatio = GAME_WIDTH / 600; // 5:6 ratio
+            let canvasWidth = window.innerWidth;
+            let canvasHeight = window.innerHeight;
+            
+            // Fit to screen while maintaining aspect ratio
+            if (canvasWidth / canvasHeight > aspectRatio) {
+                canvasWidth = canvasHeight * aspectRatio;
+            } else {
+                canvasHeight = canvasWidth / aspectRatio;
+            }
+            
+            // Set CSS dimensions to fit screen
+            canvas.style.width = canvasWidth + 'px';
+            canvas.style.height = canvasHeight + 'px';
+            canvas.style.position = 'absolute';
+            canvas.style.left = ((window.innerWidth - canvasWidth) / 2) + 'px';
+            canvas.style.top = ((window.innerHeight - canvasHeight) / 2) + 'px';
+            
+            // Calculate scale multiplier for touch
+            gameState.scaleMultiplier = canvasWidth / GAME_WIDTH;
+            
+            // Calculate game height for aspect ratio
+            gameHeight = canvasHeight;
             
             // Set physical pixels for sharpness (Retina)
             canvas.width = GAME_WIDTH * ratio;
@@ -159,6 +186,7 @@
         // Initial setup and resize listener
         resizeCanvas();
         window.addEventListener('resize', resizeCanvas);
+        window.addEventListener('load', resizeCanvas);
 
         // ============================================
         // START GAME (Initially paused on start screen)

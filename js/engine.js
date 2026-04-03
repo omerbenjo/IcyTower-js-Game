@@ -224,6 +224,45 @@ function setupInputHandlers() {
     window.addEventListener('keyup', function(e) {
         keys[e.keyCode] = false;
     });
+
+    // ============================================
+    // TOUCH CONTROLS FOR MOBILE
+    // Tap-to-jump only (no touch-zone movement - use tilt or keyboard)
+    // ============================================
+    const canvas = document.getElementById('gameCanvas');
+    let touchStartTime = 0;
+
+    canvas.addEventListener('touchstart', function(e) {
+        e.preventDefault(); // Prevent scrolling
+        
+        if (gameState.isGameOver) {
+            resetGame();
+            return;
+        }
+        
+        touchStartTime = Date.now();
+        
+        // Start music on first touch
+        if (!gameState.musicStarted) {
+            bgMusic.play().catch(() => {});
+            gameState.musicStarted = true;
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+    }, { passive: false });
+
+    canvas.addEventListener('touchend', function(e) {
+        e.preventDefault();
+        
+        const touchDuration = Date.now() - touchStartTime;
+        
+        // Short tap = jump (no movement from touch)
+        if (touchDuration < 200 && !gameState.isGameOver) {
+            gameState.jumpBufferCounter = 10;
+            jumpPressedThisFrame = true;
+        }
+    }, { passive: false });
 }
 
 // ============================================
@@ -524,7 +563,32 @@ function startGame() {
     player.x = GAME_WIDTH / 2;
     player.y = platforms[0].y - player.height;
     
+    // ============================================
+    // DEVICE ORIENTATION (TILT) CONTROLS
+    // Request permission for iOS and setup tilt listener
+    // ============================================
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        // iOS 13+ requires permission
+        DeviceOrientationEvent.requestPermission()
+            .then(permission => {
+                if (permission === 'granted') {
+                    window.addEventListener('deviceorientation', handleTilt);
+                }
+            })
+            .catch(console.error);
+    } else {
+        // Android and older iOS
+        window.addEventListener('deviceorientation', handleTilt);
+    }
+    
     console.log('Game started with name:', gameState.playerName);
+}
+
+// Handle device tilt input
+function handleTilt(event) {
+    if (event.gamma !== null) {
+        gameState.deviceGamma = event.gamma;
+    }
 }
 
 // Initialize start button when DOM is ready
@@ -608,7 +672,7 @@ function updateGame() {
     // PHYSICS
     // ============================================
     
-    // Horizontal movement
+    // Horizontal movement - Keyboard
     if (keys[39]) { // Right arrow
         if (player.velX < player.speed) {
             player.velX += 1;
@@ -618,6 +682,28 @@ function updateGame() {
     if (keys[37]) { // Left arrow
         if (player.velX > -player.speed) {
             player.velX -= 1;
+        }
+    }
+
+    // Horizontal movement - Device Tilt (with deadzone)
+    if (gameState.deviceGamma !== null && gameState.deviceGamma !== 0) {
+        const deadzone = 5; // Ignore tilt within ±5 degrees
+        const tilt = gameState.deviceGamma;
+        
+        if (Math.abs(tilt) > deadzone) {
+            // Calculate tilt force: higher sensitivity = more acceleration
+            const tiltForce = (tilt - Math.sign(tilt) * deadzone) * gameState.tiltSensitivity;
+            
+            // Apply tilt force to velocity (capped at max speed)
+            if (tiltForce > 0) {
+                if (player.velX < player.speed) {
+                    player.velX = Math.min(player.velX + tiltForce, player.speed);
+                }
+            } else {
+                if (player.velX > -player.speed) {
+                    player.velX = Math.max(player.velX + tiltForce, -player.speed);
+                }
+            }
         }
     }
 

@@ -72,7 +72,12 @@ let gameState = {
     currentTheme: 'ice',  // Cycles: ice -> fire -> earth (every 100 platforms)
     // Player Info
     playerName: 'Guest',  // Player's entered name
-    isStarted: false  // Whether game has started (true after clicking START)
+    isStarted: false,  // Whether game has started (true after clicking START)
+    // Mobile Scaling
+    scaleMultiplier: 1,  // Track scaling for touch coordinates
+    // Device Orientation (Tilt)
+    tiltSensitivity: 0.165,  // How responsive tilt controls are (10% more responsive)
+    deviceGamma: 0  // Current left-right tilt value (-90 to 90)
 };
 
 // Player and platform state
