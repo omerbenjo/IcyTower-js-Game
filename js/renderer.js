@@ -723,7 +723,7 @@ function drawGame() {
 
         ctx.fillStyle = '#FFD700';
         ctx.font = 'bold 24px Arial';
-        ctx.fillText('TOP 10 SCORES', startX, 230);
+        ctx.fillText('TOP 10 SCORES (' + gameState.controlMode.toUpperCase() + ')', startX, 230);
 
         const highScores = getLeaderboard();
 

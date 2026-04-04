@@ -20,7 +20,8 @@ const STAR_DURATION = 360; // 6 seconds at 60fps
 const MAX_VEL_X = 8; // Maximum horizontal velocity to prevent NaN errors
 
 // Leaderboard Constants
-const LEADERBOARD_KEY = 'icyTowerLeaderboard';
+const LEADERBOARD_KEY_NORMAL = 'icyTowerLeaderboard';
+const LEADERBOARD_KEY_CAMERA = 'icyTowerLeaderboard_camera';
 const MAX_LEADERBOARD_ENTRIES = 10;
 
 // Enemy images

@@ -447,11 +447,14 @@ function saveScoreToLeaderboard(newScore) {
         return;
     }
     
+    // Determine which leaderboard to use based on control mode
+    const currentKey = gameState.controlMode === 'camera' ? LEADERBOARD_KEY_CAMERA : LEADERBOARD_KEY_NORMAL;
+    
     // Get player name (default to 'Player' if not set)
     const playerName = gameState.playerName || 'Player';
     
     // Step 1: Parse existing scores from localStorage
-    let highScores = JSON.parse(localStorage.getItem(LEADERBOARD_KEY));
+    let highScores = JSON.parse(localStorage.getItem(currentKey));
     if (highScores === null) {
         highScores = []; // Initialize empty array if none exist
     }
@@ -468,7 +471,7 @@ function saveScoreToLeaderboard(newScore) {
     highScores = highScores.slice(0, MAX_LEADERBOARD_ENTRIES);
     
     // Step 5: Stringify and save back to localStorage
-    localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(highScores));
+    localStorage.setItem(currentKey, JSON.stringify(highScores));
     
     // Mark as saved to prevent duplicate saves
     gameState.hasSavedScore = true;
@@ -478,7 +481,10 @@ function saveScoreToLeaderboard(newScore) {
 
 // Load scores from localStorage
 function getLeaderboard() {
-    const rawData = localStorage.getItem(LEADERBOARD_KEY);
+    // Determine which leaderboard to use based on control mode
+    const currentKey = gameState.controlMode === 'camera' ? LEADERBOARD_KEY_CAMERA : LEADERBOARD_KEY_NORMAL;
+    
+    const rawData = localStorage.getItem(currentKey);
     if (!rawData) return [];
     
     const data = JSON.parse(rawData);
@@ -495,7 +501,7 @@ function getLeaderboard() {
                 score: score
             }));
             // Save converted data
-            localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(newData));
+            localStorage.setItem(currentKey, JSON.stringify(newData));
             return newData;
         }
     }
@@ -786,18 +792,18 @@ function updateGame() {
     }
 
     // ============================================
-    // MOVING PLATFORM LOGIC (horizontal sine movement)
+    // MOVING PLATFORM LOGIC (vertical sine movement)
     // ============================================
     platforms.forEach(platform => {
         if (platform.isMoving) {
-            const newX = platform.startX + Math.sin(Date.now() / 1000) * 50;
-            const deltaX = newX - platform.x;
-            platform.x = newX;
+            const newY = platform.startY + Math.sin(Date.now() / 1000) * 20;
+            const deltaY = newY - platform.y;
+            platform.y = newY;
 
             // Keep enemies on moving platform attached
             gameState.enemies.forEach(enemy => {
                 if (enemy.platformRef === platform) {
-                    enemy.x += deltaX;
+                    enemy.y += deltaY;
                 }
             });
         }
@@ -925,15 +931,6 @@ function updateGame() {
 
             if (platform.isMoving) {
                 player.y = platform.y - player.height;
-                // Fluid movement: apply delta instead of overriding x
-                // Store previous x and apply delta for walking ability
-                if (platform.prevX !== undefined) {
-                    const deltaX = platform.x - platform.prevX;
-                    player.x += deltaX;
-                }
-                platform.prevX = platform.x;
-                // Clamp player x to stay within walls when attached to moving platform
-                player.x = Math.max(WALL_WIDTH, Math.min(player.x, GAME_WIDTH - WALL_WIDTH - player.width));
             }
 
             if (platform.hasSpring) {
