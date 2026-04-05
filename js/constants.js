@@ -1,13 +1,13 @@
 // Canvas Dimensions
-const GAME_WIDTH = 500;
-let gameHeight = 600;
+let GAME_WIDTH = window.innerWidth;
+let gameHeight = window.innerHeight;
 let ratio = 1;
 
 // Platform Dimensions
 const PLATFORM_HEIGHT = 45;
-const PLATFORM_VERTICAL_SPACING = 185;
-const PLATFORM_WIDTH_MIN = 90;
-const PLATFORM_WIDTH_MAX = 320;
+let PLATFORM_VERTICAL_SPACING = gameHeight * 0.28;
+let PLATFORM_WIDTH_MIN = GAME_WIDTH * 0.18;
+let PLATFORM_WIDTH_MAX = GAME_WIDTH * 0.35;
 
 // Player Dimensions
 const PLAYER_WIDTH = 40;
@@ -22,7 +22,7 @@ const FRICTION = 0.88; // Slightly more slide for momentum building
 const BASE_JUMP = -22.0; // High-velocity burst to compensate for high gravity
 const SPEED_MULTIPLIER = 0.5;
 const FALL_DELAY = 4000; // 4 seconds in milliseconds
-const WALL_WIDTH = 20; // Snow walls thickness
+let WALL_WIDTH = GAME_WIDTH * 0.04; // Snow walls thickness (4% of screen width)
 const MIN_PLATFORM_GAP_Y = 70; // Minimum vertical gap between platforms
 const MOVING_PLATFORM_CHANCE = 0.06; // 6% moving platform chance
 const SPRING_CHANCE = 0.04; // 4% spring chance

@@ -61,8 +61,8 @@ function createEnemy(platform) {
         behaviorType = ENEMY_TYPES.SHOOTER;
     }
 
-    // Dynamic enemy size based on type: Standard (+10%) for red/green, Blue (+20%) for shooter
-    const enemySize = color === 'blue' ? 36 : 33;
+    // Dynamic enemy size based on screen width (7% of screen, min 35px)
+    const enemySize = color === 'blue' ? Math.max(35, GAME_WIDTH * 0.08) : Math.max(35, GAME_WIDTH * 0.07);
 
     // Create enemy object
     const enemy = {
@@ -337,11 +337,18 @@ function generatePlatforms() {
     platformCounter = 9;
     gameState.enemies = [];
 
-    // Starting floor - always single wide platform (width 400) centered at bottom
+    // Dynamic wall width and platform dimensions
+    const wallW = GAME_WIDTH * 0.04;
+    const platformMinW = GAME_WIDTH * 0.18;
+    const platformMaxW = GAME_WIDTH * 0.35;
+    const platformHeight = gameHeight;
+
+    // Starting floor - dynamic width (35% of screen) centered at bottom
+    const startFloorWidth = GAME_WIDTH * 0.35;
     platforms.push({
-        x: (GAME_WIDTH - 400) / 2,
+        x: (GAME_WIDTH - startFloorWidth) / 2,
         y: gameHeight - 45,
-        width: 400,
+        width: startFloorWidth,
         height: PLATFORM_HEIGHT,
         touchTime: null,
         isStartingFloor: true,
@@ -357,12 +364,12 @@ function generatePlatforms() {
         const spawnType = Math.random();
         
         if (spawnType < 0.3) {
-            // 30% chance: Spawn two small platforms (width 100-120)
-            const smallWidth = 100 + Math.random() * 20; // 100-120
-            const minGap = 100;
+            // 30% chance: Spawn two small platforms (18-25% of screen)
+            const smallWidth = GAME_WIDTH * (0.18 + Math.random() * 0.07);
+            const minGap = GAME_WIDTH * 0.15;
             
-            const maxFirstX = GAME_WIDTH - WALL_WIDTH * 2 - smallWidth - minGap - smallWidth;
-            const firstX = Math.max(WALL_WIDTH + 5, Math.random() * maxFirstX);
+            const maxFirstX = GAME_WIDTH - wallW * 2 - smallWidth - minGap - smallWidth;
+            const firstX = Math.max(wallW + 5, Math.random() * maxFirstX);
             const secondX = firstX + smallWidth + minGap;
 
             const r = Math.random();
@@ -383,10 +390,10 @@ function generatePlatforms() {
             platforms.push({ x: secondX, y: currentY, width: smallWidth, height: PLATFORM_HEIGHT, touchTime: null, isStartingFloor: false, number: i, isMoving: isMoving2, startX: isMoving2 ? secondX : null, startY: isMoving2 ? currentY : null, moveOffset: isMoving2 ? 0 : null, hasSpring: hasSpring2, hasStar: hasStar2 });
             
         } else if (spawnType < 0.8) {
-            // 50% chance: Spawn one medium platform (width 150-180)
-            const mediumWidth = 150 + Math.random() * 30; // 150-180
-            const availableWidth = GAME_WIDTH - (WALL_WIDTH * 2) - mediumWidth;
-            const newX = Math.max(WALL_WIDTH + 5, Math.min(WALL_WIDTH + 5 + Math.random() * (availableWidth - 10), GAME_WIDTH - WALL_WIDTH - mediumWidth - 5));
+            // 50% chance: Spawn one medium platform (25-30% of screen)
+            const mediumWidth = GAME_WIDTH * (0.25 + Math.random() * 0.05);
+            const availableWidth = GAME_WIDTH - (wallW * 2) - mediumWidth;
+            const newX = Math.max(wallW + 5, Math.min(wallW + 5 + Math.random() * (availableWidth - 10), GAME_WIDTH - wallW - mediumWidth - 5));
 
             const r = Math.random();
             let isMoving = false, hasSpring = false, hasStar = false;
@@ -396,10 +403,10 @@ function generatePlatforms() {
 
             platforms.push({ x: newX, y: currentY, width: mediumWidth, height: PLATFORM_HEIGHT, touchTime: null, isStartingFloor: false, number: i, isMoving: isMoving, startX: isMoving ? newX : null, startY: isMoving ? currentY : null, moveOffset: isMoving ? 0 : null, hasSpring: hasSpring, hasStar: hasStar });
         } else {
-            // 20% chance: Spawn one wide platform (width 200-220)
-            const wideWidth = 200 + Math.random() * 20; // 200-220
-            const availableWidth = GAME_WIDTH - (WALL_WIDTH * 2) - wideWidth;
-            const newX = Math.max(WALL_WIDTH + 5, Math.min(WALL_WIDTH + 5 + Math.random() * (availableWidth - 10), GAME_WIDTH - WALL_WIDTH - wideWidth - 5));
+            // 20% chance: Spawn one wide platform (30-35% of screen)
+            const wideWidth = GAME_WIDTH * (0.30 + Math.random() * 0.05);
+            const availableWidth = GAME_WIDTH - (wallW * 2) - wideWidth;
+            const newX = Math.max(wallW + 5, Math.min(wallW + 5 + Math.random() * (availableWidth - 10), GAME_WIDTH - wallW - wideWidth - 5));
 
             const r = Math.random();
             let isMoving = false, hasSpring = false, hasStar = false;
@@ -918,12 +925,13 @@ function updateGame() {
                 const newY = highest - MIN_PLATFORM_GAP_Y;
                 platform.y = newY;
                 
-                // Absolute platform clamping - ensure never overlapping walls (with 5px safety buffer)
+                // Dynamic wall width for current screen size
+                const wallW = GAME_WIDTH * 0.04;
                 const platformWidth = getPlatformWidth();
-                const availableWidth = GAME_WIDTH - (WALL_WIDTH * 2) - platformWidth;
-                const newX = WALL_WIDTH + 5 + Math.random() * (availableWidth - 10);
+                const availableWidth = GAME_WIDTH - (wallW * 2) - platformWidth;
+                const newX = wallW + 5 + Math.random() * (availableWidth - 10);
                 // Extra padding to ensure milestone text doesn't clip walls
-                platform.x = Math.max(WALL_WIDTH + 5, Math.min(newX, GAME_WIDTH - WALL_WIDTH - platformWidth - 5));
+                platform.x = Math.max(wallW + 5, Math.min(newX, GAME_WIDTH - wallW - platformWidth - 5));
                 platform.touchTime = null;
 
                 const r = Math.random();

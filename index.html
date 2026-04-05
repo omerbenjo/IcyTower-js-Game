@@ -152,37 +152,32 @@
         const ctx = canvas.getContext('2d');
 
         // ============================================
-        // FIXED GAME DIMENSIONS
-        // Handled in js/constants.js
+        // FULL-SCREEN CANVAS
+        // Canvas dimensions are handled in js/constants.js
         // ============================================
 
         function resizeCanvas() {
             ratio = window.devicePixelRatio || 1;
             
-            // Calculate dimensions to maintain 5:6 aspect ratio and fit screen
-            const aspectRatio = GAME_WIDTH / 600; // 5:6 ratio
-            let canvasWidth = window.innerWidth;
-            let canvasHeight = window.innerHeight;
+            // Update game dimensions to match window
+            GAME_WIDTH = window.innerWidth;
+            gameHeight = window.innerHeight;
             
-            // Fit to screen while maintaining aspect ratio
-            if (canvasWidth / canvasHeight > aspectRatio) {
-                canvasWidth = canvasHeight * aspectRatio;
-            } else {
-                canvasHeight = canvasWidth / aspectRatio;
-            }
+            // Update responsive constants
+            PLATFORM_VERTICAL_SPACING = gameHeight * 0.28;
+            PLATFORM_WIDTH_MIN = GAME_WIDTH * 0.18;
+            PLATFORM_WIDTH_MAX = GAME_WIDTH * 0.35;
+            WALL_WIDTH = GAME_WIDTH * 0.04;
             
-            // Set CSS dimensions to fit screen
-            canvas.style.width = canvasWidth + 'px';
-            canvas.style.height = canvasHeight + 'px';
+            // Set canvas to full screen
+            canvas.style.width = GAME_WIDTH + 'px';
+            canvas.style.height = gameHeight + 'px';
             canvas.style.position = 'absolute';
-            canvas.style.left = ((window.innerWidth - canvasWidth) / 2) + 'px';
-            canvas.style.top = ((window.innerHeight - canvasHeight) / 2) + 'px';
+            canvas.style.left = '0';
+            canvas.style.top = '0';
             
-            // Calculate scale multiplier for touch
-            gameState.scaleMultiplier = canvasWidth / GAME_WIDTH;
-            
-            // Calculate game height for aspect ratio
-            gameHeight = canvasHeight;
+            // Set scale multiplier for touch
+            gameState.scaleMultiplier = GAME_WIDTH / GAME_WIDTH;
             
             // Set physical pixels for sharpness (Retina)
             canvas.width = GAME_WIDTH * ratio;
