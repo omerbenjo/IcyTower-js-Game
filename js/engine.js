@@ -32,7 +32,7 @@ function getDifficultyLevel() {
 
 function getPlatformWidth() {
     const level = getDifficultyLevel();
-    return Math.max(50, 100 - (level * 10)); // Min 50px
+    return Math.max(PLATFORM_WIDTH_MIN, PLATFORM_WIDTH_MAX - (level * 20)); // Min 200px, Max 350px
 }
 
 function getFallDelay() {
@@ -49,7 +49,6 @@ function createEnemy(platform) {
     const r = Math.random();
     let color;
     let behaviorType;
-    const ENEMY_SIZE = 30; // Standardized enemy size for all types
 
     if (r < 0.5) {
         color = 'red';
@@ -62,12 +61,15 @@ function createEnemy(platform) {
         behaviorType = ENEMY_TYPES.SHOOTER;
     }
 
+    // Dynamic enemy size based on type: Standard (+10%) for red/green, Blue (+20%) for shooter
+    const enemySize = color === 'blue' ? 36 : 33;
+
     // Create enemy object
     const enemy = {
-        x: platform.x + platform.width / 2 - ENEMY_SIZE / 2,
-        y: platform.y - ENEMY_SIZE,
-        width: ENEMY_SIZE,
-        height: ENEMY_SIZE,
+        x: platform.x + platform.width / 2 - enemySize / 2,
+        y: platform.y - enemySize,
+        width: enemySize,
+        height: enemySize,
         color: color,
         behaviorType: behaviorType,
         platformRef: platform, // Reference to parent platform
@@ -142,8 +144,19 @@ function updateEnemiesAndBullets() {
     // ============================================
     // COLLISION DETECTION: Player vs Enemies & Bullets
     // ============================================
+    const ENEMY_HITBOX_SCALE = 0.6; // Player must overlap inner 60% of enemy to trigger game over
+    
     gameState.enemies.forEach((enemy, index) => {
-        if (checkCollision(player, enemy)) {
+        // Check collision with reduced hitbox for enemies (more forgiving)
+        const enemyInnerX = enemy.x + (enemy.width * (1 - ENEMY_HITBOX_SCALE) / 2);
+        const enemyInnerY = enemy.y + (enemy.height * (1 - ENEMY_HITBOX_SCALE) / 2);
+        const enemyInnerWidth = enemy.width * ENEMY_HITBOX_SCALE;
+        const enemyInnerHeight = enemy.height * ENEMY_HITBOX_SCALE;
+        
+        if (player.x < enemyInnerX + enemyInnerWidth &&
+            player.x + player.width > enemyInnerX &&
+            player.y < enemyInnerY + enemyInnerHeight &&
+            player.y + player.height > enemyInnerY) {
             if (gameState.starTimer > 0) {
                 // Invincible: remove enemy
                 gameState.enemies.splice(index, 1);
@@ -174,6 +187,13 @@ function checkCollision(rect1, rect2) {
            (rect1.x + rect1.width - padding) > (rect2.x + padding) &&
            (rect1.y + padding) < (rect2.y + rect2.height - padding) &&
            (rect1.y + rect1.height - padding) > (rect2.y + padding);
+}
+
+// Trigger game over - immediate death
+function triggerGameOver() {
+    gameState.isGameOver = true;
+    // Save score to leaderboard
+    saveScoreToLeaderboard(gameState.score);
 }
 
 // Move enemies with platforms during scroll
@@ -317,51 +337,77 @@ function generatePlatforms() {
     platformCounter = 9;
     gameState.enemies = [];
 
-    // Starting floor is full width but respects walls
+    // Starting floor - always single wide platform (width 400) centered at bottom
     platforms.push({
-        x: WALL_WIDTH,
-        y: gameHeight - 20,
-        width: GAME_WIDTH - WALL_WIDTH * 2,
-        height: 10,
+        x: (GAME_WIDTH - 400) / 2,
+        y: gameHeight - 45,
+        width: 400,
+        height: PLATFORM_HEIGHT,
         touchTime: null,
         isStartingFloor: true,
         number: 0
     });
 
-    const baseWidth = getPlatformWidth();
     let currentY = platforms[0].y;
 
     for (let i = 1; i < 20; i++) {
-        currentY -= MIN_PLATFORM_GAP_Y;
+        currentY -= PLATFORM_VERTICAL_SPACING;
 
-        // Absolute platform clamping - ensure never overlapping walls (with 5px safety buffer)
-        const availableWidth = GAME_WIDTH - (WALL_WIDTH * 2) - baseWidth;
-        const newX = Math.max(WALL_WIDTH + 5, Math.min(WALL_WIDTH + 5 + Math.random() * (availableWidth - 10), GAME_WIDTH - WALL_WIDTH - baseWidth - 5));
+        // Diverse spawn logic: 30% two small, 50% one medium, 20% one wide
+        const spawnType = Math.random();
+        
+        if (spawnType < 0.3) {
+            // 30% chance: Spawn two small platforms (width 100-120)
+            const smallWidth = 100 + Math.random() * 20; // 100-120
+            const minGap = 100;
+            
+            const maxFirstX = GAME_WIDTH - WALL_WIDTH * 2 - smallWidth - minGap - smallWidth;
+            const firstX = Math.max(WALL_WIDTH + 5, Math.random() * maxFirstX);
+            const secondX = firstX + smallWidth + minGap;
 
-        const r = Math.random();
-        const isMoving = r < MOVING_PLATFORM_CHANCE;
-        const hasSpring = !isMoving && r < (MOVING_PLATFORM_CHANCE + SPRING_CHANCE);
-        const hasStar = !isMoving && !hasSpring && r < (MOVING_PLATFORM_CHANCE + SPRING_CHANCE + STAR_CHANCE);
-        const hasEnemy = !isMoving && !hasSpring && !hasStar && r < (MOVING_PLATFORM_CHANCE + SPRING_CHANCE + STAR_CHANCE + 0.05);
+            const r = Math.random();
+            let isMoving1 = false, isMoving2 = false;
+            let hasSpring1 = false, hasSpring2 = false;
+            let hasStar1 = false, hasStar2 = false;
+            
+            if (r < MOVING_PLATFORM_CHANCE) { isMoving1 = true; }
+            else if (r < MOVING_PLATFORM_CHANCE + SPRING_CHANCE) { hasSpring1 = true; }
+            else if (r < MOVING_PLATFORM_CHANCE + SPRING_CHANCE + STAR_CHANCE) { hasStar1 = true; }
+            
+            const r2 = Math.random();
+            if (r2 < MOVING_PLATFORM_CHANCE) { isMoving2 = true; }
+            else if (r2 < MOVING_PLATFORM_CHANCE + SPRING_CHANCE) { hasSpring2 = true; }
+            else if (r2 < MOVING_PLATFORM_CHANCE + SPRING_CHANCE + STAR_CHANCE) { hasStar2 = true; }
 
-        platforms.push({
-            x: newX,
-            y: currentY,
-            width: baseWidth,
-            height: 10,
-            touchTime: null,
-            isStartingFloor: false,
-            number: i,
-            isMoving: isMoving,
-            startX: isMoving ? newX : null,
-            startY: isMoving ? currentY : null,
-            moveOffset: isMoving ? 0 : null,
-            hasSpring: hasSpring,
-            hasStar: hasStar
-        });
+            platforms.push({ x: firstX, y: currentY, width: smallWidth, height: PLATFORM_HEIGHT, touchTime: null, isStartingFloor: false, number: i, isMoving: isMoving1, startX: isMoving1 ? firstX : null, startY: isMoving1 ? currentY : null, moveOffset: isMoving1 ? 0 : null, hasSpring: hasSpring1, hasStar: hasStar1 });
+            platforms.push({ x: secondX, y: currentY, width: smallWidth, height: PLATFORM_HEIGHT, touchTime: null, isStartingFloor: false, number: i, isMoving: isMoving2, startX: isMoving2 ? secondX : null, startY: isMoving2 ? currentY : null, moveOffset: isMoving2 ? 0 : null, hasSpring: hasSpring2, hasStar: hasStar2 });
+            
+        } else if (spawnType < 0.8) {
+            // 50% chance: Spawn one medium platform (width 150-180)
+            const mediumWidth = 150 + Math.random() * 30; // 150-180
+            const availableWidth = GAME_WIDTH - (WALL_WIDTH * 2) - mediumWidth;
+            const newX = Math.max(WALL_WIDTH + 5, Math.min(WALL_WIDTH + 5 + Math.random() * (availableWidth - 10), GAME_WIDTH - WALL_WIDTH - mediumWidth - 5));
 
-        if (hasEnemy && i >= 3) {
-            createEnemy(platforms[platforms.length - 1]);
+            const r = Math.random();
+            let isMoving = false, hasSpring = false, hasStar = false;
+            if (r < MOVING_PLATFORM_CHANCE) { isMoving = true; }
+            else if (r < MOVING_PLATFORM_CHANCE + SPRING_CHANCE) { hasSpring = true; }
+            else if (r < MOVING_PLATFORM_CHANCE + SPRING_CHANCE + STAR_CHANCE) { hasStar = true; }
+
+            platforms.push({ x: newX, y: currentY, width: mediumWidth, height: PLATFORM_HEIGHT, touchTime: null, isStartingFloor: false, number: i, isMoving: isMoving, startX: isMoving ? newX : null, startY: isMoving ? currentY : null, moveOffset: isMoving ? 0 : null, hasSpring: hasSpring, hasStar: hasStar });
+        } else {
+            // 20% chance: Spawn one wide platform (width 200-220)
+            const wideWidth = 200 + Math.random() * 20; // 200-220
+            const availableWidth = GAME_WIDTH - (WALL_WIDTH * 2) - wideWidth;
+            const newX = Math.max(WALL_WIDTH + 5, Math.min(WALL_WIDTH + 5 + Math.random() * (availableWidth - 10), GAME_WIDTH - WALL_WIDTH - wideWidth - 5));
+
+            const r = Math.random();
+            let isMoving = false, hasSpring = false, hasStar = false;
+            if (r < MOVING_PLATFORM_CHANCE) { isMoving = true; }
+            else if (r < MOVING_PLATFORM_CHANCE + SPRING_CHANCE) { hasSpring = true; }
+            else if (r < MOVING_PLATFORM_CHANCE + SPRING_CHANCE + STAR_CHANCE) { hasStar = true; }
+
+            platforms.push({ x: newX, y: currentY, width: wideWidth, height: PLATFORM_HEIGHT, touchTime: null, isStartingFloor: false, number: i, isMoving: isMoving, startX: isMoving ? newX : null, startY: isMoving ? currentY : null, moveOffset: isMoving ? 0 : null, hasSpring: hasSpring, hasStar: hasStar });
         }
     }
 }
@@ -410,6 +456,10 @@ function resetGame() {
 
     // Reset Audio
     gameState.musicStarted = false;
+    
+    // Reset Auto-Scroll
+    gameState.currentAutoScrollSpeed = 0;
+    gameState.hasJumpedFirstTime = false;
 
     // Initialize platforms (depends on player.y being set)
     initializePlatforms();
@@ -573,6 +623,25 @@ function initializeMediaPipe() {
 
 // Start the game when player clicks START
 function startGame() {
+    // ============================================
+    // DEVICE ORIENTATION (TILT) CONTROLS
+    // Request permission for iOS FIRST (must be in click handler)
+    // ============================================
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        // iOS 13+ requires permission
+        DeviceOrientationEvent.requestPermission()
+            .then(permission => {
+                if (permission === 'granted') {
+                    window.addEventListener('deviceorientation', handleTilt);
+                    console.log('Tilt permission granted');
+                }
+            })
+            .catch(console.error);
+    } else {
+        // Android and older iOS
+        window.addEventListener('deviceorientation', handleTilt);
+    }
+    
     // Get player name from input
     const nameInput = document.getElementById('playerName');
     if (nameInput && nameInput.value.trim()) {
@@ -583,6 +652,9 @@ function startGame() {
     
     // Mark game as started
     gameState.isStarted = true;
+    
+    // Initialize auto-scroll speed
+    gameState.currentAutoScrollSpeed = BASE_AUTO_SCROLL_SPEED;
     
     // Hide start screen
     const startScreen = document.getElementById('startScreen');
@@ -606,32 +678,12 @@ function startGame() {
     player.x = GAME_WIDTH / 2;
     player.y = platforms[0].y - player.height;
     
-    // ============================================
-    // DEVICE ORIENTATION (TILT) CONTROLS
-    // Request permission for iOS and setup tilt listener
-    // ============================================
-    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-        // iOS 13+ requires permission
-        DeviceOrientationEvent.requestPermission()
-            .then(permission => {
-                if (permission === 'granted') {
-                    window.addEventListener('deviceorientation', handleTilt);
-                }
-            })
-            .catch(console.error);
-    } else {
-        // Android and older iOS
-        window.addEventListener('deviceorientation', handleTilt);
-    }
-    
     console.log('Game started with name:', gameState.playerName);
 }
 
 // Handle device tilt input
 function handleTilt(event) {
-    if (event.gamma !== null) {
-        gameState.deviceGamma = event.gamma;
-    }
+    gameState.deviceGamma = event.gamma || 0;
 }
 
 // Initialize start button when DOM is ready
@@ -665,12 +717,10 @@ initStartButton();
 // ============================================
 function updateGame() {
     // ============================================
-    // DEATH CONDITION (FIXED)
-    // Player dies when falling below canvas + buffer
-    // REMOVED: Any ground clamp code
-    // Player MUST be allowed to fall completely off screen
+    // DEATH CONDITION (IMMEDIATE)
+    // Player dies when falling below canvas
     // ============================================
-    if (player.y > gameHeight + 50) {
+    if (player.y > gameHeight) {
         // Reset combo system on game over
         gameState.lastPlatformNumber = 0;
         gameState.comboCount = 0;
@@ -725,22 +775,22 @@ function updateGame() {
     // PHYSICS
     // ============================================
     
-    // Horizontal movement - Keyboard
+    // Horizontal movement - Keyboard (Acceleration-based)
     if (keys[39]) { // Right arrow
         if (player.velX < player.speed) {
-            player.velX += 1;
+            player.velX += ACCEL;
         }
     }
 
     if (keys[37]) { // Left arrow
         if (player.velX > -player.speed) {
-            player.velX -= 1;
+            player.velX -= ACCEL;
         }
     }
 
-    // Horizontal movement - Device Tilt (with deadzone and wall safety)
-    if (gameState.deviceGamma !== null && gameState.deviceGamma !== 0) {
-        const deadzone = 5; // Ignore tilt within ±5 degrees
+    // Horizontal movement - Device Tilt (with reduced deadzone)
+    if (gameState.deviceGamma !== null) {
+        const deadzone = 2; // Ignore tilt within ±2 degrees
         const tilt = gameState.deviceGamma;
         
         if (Math.abs(tilt) > deadzone) {
@@ -809,6 +859,39 @@ function updateGame() {
         }
     });
 
+    // ====================================
+    // AUTO-SCROLL MECHANISM
+    // Continuously scrolls the world down, "chasing" the player
+    // Only starts after player makes their first jump
+    // Speed is based on score progress, capped at MAX_AUTO_SCROLL_SPEED
+    // ============================================
+    if (gameState.isStarted && !gameState.isGameOver && gameState.hasJumpedFirstTime) {
+        // Calculate scroll speed based on score (progress-based)
+        // Base speed + (score / 5000), capped at maximum
+        gameState.currentAutoScrollSpeed = Math.min(
+            BASE_AUTO_SCROLL_SPEED + (gameState.score / 5000),
+            MAX_AUTO_SCROLL_SPEED
+        );
+        
+        // Move player, platforms, and enemies down
+        player.y += gameState.currentAutoScrollSpeed;
+        
+        platforms.forEach(platform => {
+            platform.y += gameState.currentAutoScrollSpeed;
+            if (platform.isMoving) {
+                platform.startY += gameState.currentAutoScrollSpeed;
+            }
+        });
+        
+        // Move enemies with platforms
+        gameState.enemies.forEach(enemy => {
+            enemy.y += gameState.currentAutoScrollSpeed;
+        });
+        
+        // Award small passive score based on scroll speed
+        gameState.score += Math.floor(gameState.currentAutoScrollSpeed * SPEED_MULTIPLIER * 0.1);
+    }
+
     // ============================================
     // SCREEN SCROLL & SCORING
     // When player climbs, the world scrolls down
@@ -844,12 +927,25 @@ function updateGame() {
                 platform.touchTime = null;
 
                 const r = Math.random();
-                platform.isMoving = r < MOVING_PLATFORM_CHANCE;
-                platform.hasSpring = !platform.isMoving && r < (MOVING_PLATFORM_CHANCE + SPRING_CHANCE);
-                platform.hasStar = !platform.isMoving && !platform.hasSpring && r < (MOVING_PLATFORM_CHANCE + SPRING_CHANCE + STAR_CHANCE);
-                platform.startY = platform.isMoving ? newY : null;
-                platform.startX = platform.isMoving ? platform.x : null;
-                platform.moveOffset = platform.isMoving ? 0 : null;
+                let isMoving = false;
+                let hasSpring = false;
+                let hasStar = false;
+                
+                // Mutual exclusion: single roll determines platform type
+                if (r < MOVING_PLATFORM_CHANCE) {
+                    isMoving = true;
+                } else if (r < MOVING_PLATFORM_CHANCE + SPRING_CHANCE) {
+                    hasSpring = true;
+                } else if (r < MOVING_PLATFORM_CHANCE + SPRING_CHANCE + STAR_CHANCE) {
+                    hasStar = true;
+                }
+                
+                platform.isMoving = isMoving;
+                platform.hasSpring = hasSpring;
+                platform.hasStar = hasStar;
+                platform.startY = isMoving ? newY : null;
+                platform.startX = isMoving ? platform.x : null;
+                platform.moveOffset = isMoving ? 0 : null;
 
                 platformCounter++;
                 platform.number = platformCounter;
@@ -865,7 +961,8 @@ function updateGame() {
                     }
                 }
 
-                const hasEnemy = !platform.isMoving && !platform.hasSpring && !platform.hasStar && r < (MOVING_PLATFORM_CHANCE + SPRING_CHANCE + STAR_CHANCE + 0.05);
+                // Enemy spawn chance (5%) - separate from mutual exclusion pool
+                const hasEnemy = !isMoving && !hasSpring && !hasStar && r < (MOVING_PLATFORM_CHANCE + SPRING_CHANCE + STAR_CHANCE + 0.05);
                 if (hasEnemy && platformCounter >= 3) {
                     createEnemy(platform);
                 }
@@ -932,6 +1029,9 @@ function updateGame() {
             if (platform.isMoving) {
                 player.y = platform.y - player.height;
             }
+
+            // Clamp player X position to prevent wall clipping when on moving platform
+            player.x = Math.max(WALL_WIDTH, Math.min(player.x, GAME_WIDTH - WALL_WIDTH - player.width));
 
             if (platform.hasSpring) {
                 player.velY = BASE_JUMP * 2; // strong spring bounce
@@ -1008,6 +1108,10 @@ function updateGame() {
                 player.jumping = true;
                 player.velY = BASE_JUMP - Math.abs(player.velX);
                 gameState.jumpBufferCounter = 0; // Reset buffer after jump
+                // Mark first jump for auto-scroll activation
+                if (!gameState.hasJumpedFirstTime) {
+                    gameState.hasJumpedFirstTime = true;
+                }
             }
         }
     });
@@ -1035,10 +1139,24 @@ function updateGame() {
     // If jump was just pressed and coyote counter > 0, allow jump
     // ============================================
     if (jumpPressedThisFrame && (onPlatform || gameState.coyoteCounter > 0)) {
+        // Super Jump: If moving fast horizontally, jump higher
+        if (Math.abs(player.velX) > 7) {
+            player.velY = BASE_JUMP * 1.25;
+            // Trigger SUPER JUMP combo text
+            gameState.comboCount += 2;
+            gameState.comboText = 'SUPER JUMP!';
+            gameState.comboTimer = gameState.maxComboTimer;
+        } else {
+            player.velY = BASE_JUMP - Math.abs(player.velX);
+        }
+        
         player.jumping = true;
-        player.velY = BASE_JUMP - Math.abs(player.velX);
         gameState.coyoteCounter = 0; // Reset coyote after jump
         gameState.wasInAir = true; // Mark as in air for landing sound
+        // Mark first jump for auto-scroll activation
+        if (!gameState.hasJumpedFirstTime) {
+            gameState.hasJumpedFirstTime = true;
+        }
         playJumpSound(); // Play jump sound
         // Squash & Stretch: Stretch on jump (taller, narrower)
         gameState.squashStretchTimer = 6; // 0.1s at 60fps

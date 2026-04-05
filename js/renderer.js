@@ -201,36 +201,24 @@ function drawGame() {
         ctx.translate(offsetX, offsetY);
     }
     
-    // Theme transition flash effect (white flash when shake is from theme change)
-    if (gameState.screenShakeTimer > 10) {
-        const flashAlpha = (gameState.screenShakeTimer - 10) / 15;
-        ctx.fillStyle = `rgba(255, 255, 255, ${flashAlpha * 0.4})`;
+    // Theme transition flash effect (1-second full-screen white flash when theme changes)
+    if (gameState.screenShakeTimer > 0 && gameState.screenShakeTimer <= 60) {
+        // Full screen white flash that fades out quickly (1 second = 60 frames at 60fps)
+        const flashAlpha = gameState.screenShakeTimer > 30 ? 
+            (60 - gameState.screenShakeTimer) / 30 : // Fade out
+            gameState.screenShakeTimer / 30; // Flash in
+        ctx.fillStyle = `rgba(255, 255, 255, ${flashAlpha * 0.6})`;
         ctx.fillRect(0, 0, GAME_WIDTH, gameHeight);
     }
 
     // ============================================
-    // ATMOSPHERIC BACKGROUND (Theme-based with pulsing)
+    // ATMOSPHERIC BACKGROUND (Theme-based image)
     // ============================================
-    const pulseIntensity = Math.sin(Date.now() / 1000) * 0.05; // Subtle 5% pulse
-    let bgGradient;
     switch(gameState.currentTheme) {
-        case 'fire':
-            bgGradient = ctx.createLinearGradient(0, 0, 0, gameHeight);
-            bgGradient.addColorStop(0, `rgb(${75 + pulseIntensity * 50}, 0, 0)`);   // Dark Red at top
-            bgGradient.addColorStop(1, '#000000'); // Black at bottom
-            break;
-        case 'earth':
-            bgGradient = ctx.createLinearGradient(0, 0, 0, gameHeight);
-            bgGradient.addColorStop(0, `rgb(${11 + pulseIntensity * 20}, ${61 + pulseIntensity * 20}, ${22 + pulseIntensity * 20})`);  // Deep Forest Green at top
-            bgGradient.addColorStop(1, '#3d2b1f'); // Dark Brown at bottom
-            break;
-        default: // ice
-            bgGradient = ctx.createLinearGradient(0, 0, 0, gameHeight);
-            bgGradient.addColorStop(0, `rgb(${25 + pulseIntensity * 20}, ${25 + pulseIntensity * 20}, ${112 + pulseIntensity * 20})`);  // Midnight Blue at top
-            bgGradient.addColorStop(1, '#4682B4'); // Steel Blue at bottom
+        case 'ice': ctx.drawImage(bgIce, 0, 0, GAME_WIDTH, gameHeight); break;
+        case 'fire': ctx.drawImage(bgFire, 0, 0, GAME_WIDTH, gameHeight); break;
+        case 'earth': ctx.drawImage(bgEarth, 0, 0, GAME_WIDTH, gameHeight); break;
     }
-    ctx.fillStyle = bgGradient;
-    ctx.fillRect(0, 0, GAME_WIDTH, gameHeight);
 
     // ============================================
     // WALLS (Theme-based)
@@ -350,7 +338,7 @@ function drawGame() {
     }
 
     // ============================================
-    // SCORE HUD (Glassmorphism)
+    // SCORE HUD (Glassmorphism with Theme Glow)
     // ============================================
     if (!gameState.isGameOver) {
         const hudX = 10;
@@ -359,6 +347,21 @@ function drawGame() {
         const hudHeight = 35;
         const hudRadius = 8;
 
+        // Determine theme color for border and glow
+        const themeColor = gameState.currentTheme === 'fire' ? '#FF4500' : 
+                          gameState.currentTheme === 'earth' ? '#228B22' : '#00d4ff';
+
+        // Outer glow effect
+        ctx.save();
+        ctx.shadowColor = themeColor;
+        ctx.shadowBlur = 10;
+        ctx.strokeStyle = themeColor;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(hudX, hudY, hudWidth, hudHeight, hudRadius);
+        ctx.stroke();
+        ctx.restore();
+
         // Glassmorphism effect
         ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
         ctx.beginPath();
@@ -366,8 +369,7 @@ function drawGame() {
         ctx.fill();
         
         // Neon border
-        ctx.strokeStyle = gameState.currentTheme === 'fire' ? '#FF4500' : 
-                         gameState.currentTheme === 'earth' ? '#228B22' : '#00d4ff';
+        ctx.strokeStyle = themeColor;
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.roundRect(hudX, hudY, hudWidth, hudHeight, hudRadius);
@@ -393,10 +395,63 @@ function drawGame() {
     }
 
     // ============================================
-    // COMBO TEXT DISPLAY + BAR (Enhanced)
+    // COMBO TEXT DISPLAY + BAR (Enhanced with Pulsing)
     // ============================================
     if (gameState.comboTimer > 0) {
-        // Combo Power Bar
+        // ============================================
+        // Horizontal Combo Progress Bar (under Score HUD)
+        // ============================================
+        const comboBarX = 10;
+        const comboBarY = 52;
+        const comboBarWidth = 130;
+        const comboBarHeight = 6;
+        const comboProgress = gameState.comboTimer / gameState.maxComboTimer;
+        
+        // Background bar
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+        ctx.beginPath();
+        ctx.roundRect(comboBarX, comboBarY, comboBarWidth, comboBarHeight, 3);
+        ctx.fill();
+        
+        // Gradient that changes from Yellow to Red as timer runs out
+        const comboGradient = ctx.createLinearGradient(comboBarX, 0, comboBarX + comboBarWidth, 0);
+        comboGradient.addColorStop(0, '#FFFF00');
+        comboGradient.addColorStop(0.5, '#FFA500');
+        comboGradient.addColorStop(1, '#FF4500');
+        
+        ctx.fillStyle = comboGradient;
+        ctx.beginPath();
+        ctx.roundRect(comboBarX, comboBarY, comboBarWidth * comboProgress, comboBarHeight, 3);
+        ctx.fill();
+        
+        // ============================================
+        // Pulsating Combo Text
+        // ============================================
+        const baseFont = 16;
+        const scaleUp = gameState.comboCount > 5 ? 1.3 : 1;
+        const glowPulse = Math.sin(Date.now() / 100) * 0.3 + 0.7;
+        
+        // Pulsing scale transform
+        const pulseScale = 1 + Math.sin(Date.now() / 100) * 0.1;
+        
+        // Text with glow
+        ctx.save();
+        ctx.translate(player.x + player.width / 2, player.y - 20);
+        ctx.scale(pulseScale, pulseScale);
+        ctx.translate(-(player.x + player.width / 2), -(player.y - 20));
+        
+        ctx.shadowColor = '#FFFF00';
+        ctx.shadowBlur = 15 * glowPulse;
+        ctx.fillStyle = '#FFFF00';
+        ctx.font = 'bold ' + Math.floor(baseFont * scaleUp) + 'px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText(gameState.comboText, player.x + player.width / 2, player.y - 20);
+        ctx.restore();
+        ctx.textAlign = 'left';
+        
+        // ============================================
+        // Existing Vertical Combo Power Bar (right side)
+        // ============================================
         const barX = GAME_WIDTH - WALL_WIDTH - 15;
         const barY = 20;
         const barWidth = 10;
@@ -422,134 +477,34 @@ function drawGame() {
         }
         ctx.fillStyle = barGradient;
         ctx.fillRect(barX, barFillY, barWidth, barHeight);
-        
-        // Pulsating neon glow for combo text
-        const baseFont = 16;
-        const scaleUp = gameState.comboCount > 5 ? 1.3 : 1;
-        const glowPulse = Math.sin(Date.now() / 100) * 0.3 + 0.7;
-        
-        // Text glow
-        ctx.save();
-        ctx.shadowColor = '#FFFF00';
-        ctx.shadowBlur = 15 * glowPulse;
-        ctx.fillStyle = '#FFFF00';
-        ctx.font = 'bold ' + Math.floor(baseFont * scaleUp) + 'px Arial';
-        ctx.textAlign = 'center';
-        ctx.fillText(gameState.comboText, player.x + player.width / 2, player.y - 20);
-        ctx.restore();
-        ctx.textAlign = 'left';
     }
 
     // ============================================
-    // DRAW PLATFORMS (Theme-based enhanced textures)
+    // DRAW PLATFORMS (Image-based)
     // ============================================
     platforms.forEach(platform => {
-        let platformGradient, topColor, strokeColor, glowColor;
-        
+        // Select platform image based on theme
+        let currentPlatformImg;
         switch(gameState.currentTheme) {
-            case 'fire':
-                // Dark Grey volcanic rock with glowing orange top edges
-                platformGradient = ctx.createLinearGradient(platform.x, platform.y + platform.height, platform.x, platform.y);
-                platformGradient.addColorStop(0, '#2F2F2F');  // Dark grey
-                platformGradient.addColorStop(0.7, '#3D3D3D'); // Slightly lighter
-                platformGradient.addColorStop(1, '#FF4500');  // Glowing orange top
-                topColor = '#FF4500';
-                strokeColor = '#1a1a1a';
-                glowColor = '#FF4500';
-                break;
-            case 'earth':
-                // Mossy Rock (Dark Brown with bright green mossy top + vines)
-                platformGradient = ctx.createLinearGradient(platform.x, platform.y + platform.height, platform.x, platform.y);
-                platformGradient.addColorStop(0, '#3d2b1f');  // Dark brown
-                platformGradient.addColorStop(0.6, '#4a3728'); // Brown
-                platformGradient.addColorStop(1, '#228B22');  // Bright green moss
-                topColor = '#228B22';
-                strokeColor = '#2F2F2F';
-                glowColor = null;
-                break;
-            default: // ice
-                // Light Blue/White ice gradient with crystal shimmer
-                platformGradient = ctx.createRadialGradient(
-                    platform.x + platform.width / 2, platform.y + platform.height / 2, 0,
-                    platform.x + platform.width / 2, platform.y + platform.height / 2, platform.width / 2
-                );
-                platformGradient.addColorStop(0, '#FFFFFF');
-                platformGradient.addColorStop(0.5, '#ADD8E6');
-                platformGradient.addColorStop(1, '#87CEEB');
-                topColor = '#E0FFFF';
-                strokeColor = '#4169E1';
-                glowColor = '#87CEEB';
+            case 'ice': currentPlatformImg = platformIce; break;
+            case 'fire': currentPlatformImg = platformFire; break;
+            case 'earth': currentPlatformImg = platformEarth; break;
         }
+        
+        // Draw platform image
+        ctx.drawImage(currentPlatformImg, platform.x, platform.y, platform.width, platform.height);
 
-        // Draw platform body
-        ctx.fillStyle = platformGradient;
-        ctx.fillRect(platform.x, platform.y, platform.width, platform.height);
-
-        // Theme-specific platform enhancements
-        if (gameState.currentTheme === 'fire') {
-            // Lava edge glow
-            ctx.shadowColor = glowColor;
-            ctx.shadowBlur = 15;
-            ctx.fillStyle = topColor;
-            ctx.fillRect(platform.x, platform.y, platform.width, 4);
-            ctx.shadowBlur = 0;
-            
-            // Dramatic shadow
-            ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-            ctx.fillRect(platform.x, platform.y + platform.height - 3, platform.width, 3);
-        } else if (gameState.currentTheme === 'earth') {
-            // Draw small vines on top edge
-            ctx.fillStyle = '#32CD32';
-            for (let v = 0; v < platform.width; v += 15) {
-                const vineHeight = 3 + Math.sin(v) * 2;
-                ctx.fillRect(platform.x + v, platform.y - vineHeight + 2, 2, vineHeight);
-            }
-            
-            // Moss patches
-            ctx.fillStyle = '#90EE90';
-            for (let m = 0; m < 3; m++) {
-                const mx = platform.x + 10 + (m * platform.width / 4);
-                ctx.beginPath();
-                ctx.ellipse(mx, platform.y + 2, 4, 2, 0, 0, Math.PI * 2);
-                ctx.fill();
-            }
-        } else {
-            // Ice crystal shimmer on top
-            ctx.fillStyle = topColor;
-            ctx.fillRect(platform.x, platform.y, platform.width, 3);
-            
-            // Crystal highlights
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-            ctx.beginPath();
-            ctx.moveTo(platform.x + 5, platform.y);
-            ctx.lineTo(platform.x + 8, platform.y - 3);
-            ctx.lineTo(platform.x + 11, platform.y);
-            ctx.fill();
-            
-            // Subtle glow
-            ctx.shadowColor = glowColor;
-            ctx.shadowBlur = 8;
-            ctx.strokeStyle = 'rgba(135, 206, 235, 0.3)';
-            ctx.lineWidth = 1;
-            ctx.strokeRect(platform.x, platform.y, platform.width, platform.height);
-            ctx.shadowBlur = 0;
-        }
-
-        ctx.strokeStyle = strokeColor;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(platform.x, platform.y, platform.width, platform.height);
-
+        // Draw spring on top of image
         if (platform.hasSpring) {
-            // Draw detailed spring using new function
             const springX = platform.x + platform.width / 2;
             const springY = platform.y - 8;
             drawSpring(springX, springY);
         }
 
+        // Draw star on top of image
         if (platform.hasStar) {
-            // Draw 5-pointed star
             const starX = platform.x + platform.width / 2;
-            const starY = platform.y - 8;
+            const starY = platform.y - 12;
             ctx.fillStyle = '#FFFF00'; // bright yellow
             drawStar(starX, starY, 5, 8, 3.5);
             ctx.fill();
@@ -558,130 +513,287 @@ function drawGame() {
             ctx.stroke();
         }
 
+        // Draw floor number
         if (platform.number > 0 && platform.number % 10 === 0) {
             ctx.fillStyle = '#191970';
             ctx.font = 'bold 12px Arial';
             ctx.textAlign = 'center';
-            ctx.fillText(platform.number, platform.x + platform.width / 2, platform.y + platform.height - 2);
+            ctx.fillText(platform.number, platform.x + platform.width / 2, platform.y + 25);
             ctx.textAlign = 'left';
         }
     });
 
     // ============================================
-    // DRAW PLAYER (Elemental Golem)
-    // Stylized character with theme-based colors and animations
+    // DRAW PLAYER (Vector-based - Leonardo Style)
     // ============================================
-    const centerX = player.x + player.width / 2;
-    const bottomY = player.y + player.height;
+    // Constants for player size (matching original Icy Tower proportions)
+    const PLAYER_WIDTH = 40;
+    const PLAYER_HEIGHT = 45;
     
-    // Determine theme-based colors
-    let bodyColor, hairColor, eyeColor;
-    switch(gameState.currentTheme) {
-        case 'fire':
-            bodyColor = '#FF6B35'; // Orange-red
-            hairColor = '#FF4500'; // Red-orange flame
-            eyeColor = '#FFD700';  // Golden eyes
-            break;
-        case 'earth':
-            bodyColor = '#8B7355'; // Brown
-            hairColor = '#228B22'; // Green vines
-            eyeColor = '#90EE90';  // Light green
-            break;
-        default: // ice
-            bodyColor = '#87CEEB'; // Sky blue
-            hairColor = '#E0FFFF'; // Ice crystal
-            eyeColor = '#000080';  // Dark blue
+    // Calculate squash/stretch based on velocity
+    const squashStretch = player.velY < -5 ? 1.2 : (player.velY > 5 ? 0.85 : 1);
+    
+    // Draw player using vector graphics based on theme
+    // Anchor feet exactly to mathematical floor
+    ctx.save();
+    ctx.translate(player.x + player.width / 2, player.y + player.height);
+    ctx.scale(1 / squashStretch, squashStretch);
+    ctx.translate(-PLAYER_WIDTH / 2, -PLAYER_HEIGHT);
+    
+    // Base dimensions
+    const baseWidth = PLAYER_WIDTH;
+    const baseHeight = PLAYER_HEIGHT;
+    
+    // Elemental Contrast: Reverse theme logic for visual contrast
+    // Ice background → Fire golem (orange/red)
+    // Fire background → Ice golem (blue/white)  
+    // Earth background → Ice golem (blue/white for high contrast)
+    const contrastTheme = gameState.currentTheme === 'fire' ? 'ice' : 'fire';
+    
+    if (contrastTheme === 'ice') {
+        // ============================================
+        // ICE GOLEM - Crystalline, sharp edges, blue gradient
+        // ============================================
+        
+        // Body gradient - light blue to white
+        const bodyGradient = ctx.createLinearGradient(0, 0, baseWidth, baseHeight);
+        bodyGradient.addColorStop(0, '#87CEEB');
+        bodyGradient.addColorStop(0.5, '#E0FFFF');
+        bodyGradient.addColorStop(1, '#B0E0E6');
+        
+        // Crystalline torso with jagged edges
+        ctx.beginPath();
+        ctx.moveTo(baseWidth * 0.2, baseHeight * 0.3); // top left
+        ctx.lineTo(baseWidth * 0.3, baseHeight * 0.15); // jagged point 1
+        ctx.lineTo(baseWidth * 0.4, baseHeight * 0.25); // jagged valley
+        ctx.lineTo(baseWidth * 0.5, baseHeight * 0.1);  // top center spike
+        ctx.lineTo(baseWidth * 0.6, baseHeight * 0.25); // jagged valley
+        ctx.lineTo(baseWidth * 0.7, baseHeight * 0.15); // jagged point 2
+        ctx.lineTo(baseWidth * 0.8, baseHeight * 0.3); // top right
+        ctx.lineTo(baseWidth * 0.85, baseHeight * 0.5); // right side
+        ctx.lineTo(baseWidth * 0.75, baseHeight * 0.7); // bottom right
+        ctx.lineTo(baseWidth * 0.5, baseHeight * 0.75); // bottom center
+        ctx.lineTo(baseWidth * 0.25, baseHeight * 0.7); // bottom left
+        ctx.lineTo(baseWidth * 0.15, baseHeight * 0.5); // left side
+        ctx.closePath();
+        ctx.fillStyle = bodyGradient;
+        ctx.fill();
+        
+        // Ice crystal outline
+        ctx.strokeStyle = '#4682B4';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        
+        // Crystal shards/spikes around head
+        ctx.fillStyle = '#B0E0E6';
+        for (let i = 0; i < 5; i++) {
+            ctx.beginPath();
+            const shardX = baseWidth * (0.3 + i * 0.08);
+            const shardY = baseHeight * 0.12;
+            ctx.moveTo(shardX, shardY);
+            ctx.lineTo(shardX + 3, shardY - 8);
+            ctx.lineTo(shardX + 6, shardY);
+            ctx.closePath();
+            ctx.fill();
+        }
+        
+        // Arc eyes - minimalistic
+        ctx.fillStyle = '#191970';
+        ctx.beginPath();
+        ctx.arc(baseWidth * 0.35, baseHeight * 0.4, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(baseWidth * 0.65, baseHeight * 0.4, 4, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Feet - blob style (at bottom of player box)
+        ctx.fillStyle = '#87CEEB';
+        ctx.beginPath();
+        ctx.ellipse(baseWidth * 0.3, baseHeight, 10, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(baseWidth * 0.7, baseHeight, 10, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        
+    } else if (contrastTheme === 'fire') {
+        // ============================================
+        // FIRE GOLEM - Molten lava texture, radial gradients
+        // ============================================
+        
+        // Molten body - layered radial gradients
+        const outerGradient = ctx.createRadialGradient(
+            baseWidth * 0.5, baseHeight * 0.5, 0,
+            baseWidth * 0.5, baseHeight * 0.5, baseWidth * 0.45
+        );
+        outerGradient.addColorStop(0, '#FF4500');  // orange core
+        outerGradient.addColorStop(0.5, '#FF6347'); // red
+        outerGradient.addColorStop(1, '#8B0000');   // dark red outer
+        
+        // Main body - circular torso
+        ctx.beginPath();
+        ctx.arc(baseWidth * 0.5, baseHeight * 0.45, baseWidth * 0.35, 0, Math.PI * 2);
+        ctx.fillStyle = outerGradient;
+        ctx.fill();
+        
+        // Inner glow - orange core
+        const innerGradient = ctx.createRadialGradient(
+            baseWidth * 0.5, baseHeight * 0.4, 0,
+            baseWidth * 0.5, baseHeight * 0.4, baseWidth * 0.2
+        );
+        innerGradient.addColorStop(0, '#FFA500');
+        innerGradient.addColorStop(1, 'rgba(255, 69, 0, 0)');
+        
+        ctx.beginPath();
+        ctx.arc(baseWidth * 0.5, baseHeight * 0.4, baseWidth * 0.2, 0, Math.PI * 2);
+        ctx.fillStyle = innerGradient;
+        ctx.fill();
+        
+        // Dynamic flames rising from head using bezierCurveTo
+        const time = Date.now() / 200;
+        ctx.fillStyle = '#FF4500';
+        
+        // Left flame
+        ctx.beginPath();
+        ctx.moveTo(baseWidth * 0.35, baseHeight * 0.2);
+        ctx.bezierCurveTo(
+            baseWidth * 0.25 - Math.sin(time) * 5, baseHeight * 0.05,
+            baseWidth * 0.3 - Math.cos(time) * 3, baseHeight * 0.1,
+            baseWidth * 0.4, baseHeight * 0.15
+        );
+        ctx.closePath();
+        ctx.fill();
+        
+        // Center flame (taller)
+        ctx.beginPath();
+        ctx.moveTo(baseWidth * 0.45, baseHeight * 0.15);
+        ctx.bezierCurveTo(
+            baseWidth * 0.5 - Math.sin(time + 1) * 8, baseHeight * 0.02,
+            baseWidth * 0.55 + Math.cos(time + 1) * 4, baseHeight * 0.08,
+            baseWidth * 0.55, baseHeight * 0.18
+        );
+        ctx.closePath();
+        ctx.fill();
+        
+        // Right flame
+        ctx.beginPath();
+        ctx.moveTo(baseWidth * 0.55, baseHeight * 0.2);
+        ctx.bezierCurveTo(
+            baseWidth * 0.65 + Math.sin(time + 2) * 4, baseHeight * 0.05,
+            baseWidth * 0.7 + Math.cos(time + 2) * 3, baseHeight * 0.12,
+            baseWidth * 0.65, baseHeight * 0.22
+        );
+        ctx.closePath();
+        ctx.fill();
+        
+        // Arc eyes - glowing yellow
+        ctx.fillStyle = '#FFD700';
+        ctx.beginPath();
+        ctx.arc(baseWidth * 0.35, baseHeight * 0.4, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(baseWidth * 0.65, baseHeight * 0.4, 4, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Feet - blob style with lava glow (at bottom of player box)
+        ctx.fillStyle = '#FF6347';
+        ctx.beginPath();
+        ctx.ellipse(baseWidth * 0.3, baseHeight, 12, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(baseWidth * 0.7, baseHeight, 12, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        
+    } else if (contrastTheme === 'earth') {
+        // ============================================
+        // EARTH GOLEM - Blocky, structured, brown soil texture
+        // ============================================
+        
+        // Body gradient - brown soil texture
+        const bodyGradient = ctx.createLinearGradient(0, 0, baseWidth, baseHeight);
+        bodyGradient.addColorStop(0, '#8B4513');
+        bodyGradient.addColorStop(0.5, '#A0522D');
+        bodyGradient.addColorStop(1, '#6B3E26');
+        
+        // Blocky torso with rounded corners using arcTo
+        ctx.beginPath();
+        ctx.moveTo(baseWidth * 0.2, baseHeight * 0.35);
+        ctx.arcTo(baseWidth * 0.5, baseHeight * 0.1, baseWidth * 0.8, baseHeight * 0.35, 8);
+        ctx.arcTo(baseWidth * 0.9, baseHeight * 0.5, baseWidth * 0.8, baseHeight * 0.7, 6);
+        ctx.arcTo(baseWidth * 0.5, baseHeight * 0.85, baseWidth * 0.2, baseHeight * 0.7, 6);
+        ctx.arcTo(baseWidth * 0.1, baseHeight * 0.5, baseWidth * 0.2, baseHeight * 0.35, 8);
+        ctx.closePath();
+        ctx.fillStyle = bodyGradient;
+        ctx.fill();
+        
+        // Stone texture lines
+        ctx.strokeStyle = '#5D3A1A';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(baseWidth * 0.25, baseHeight * 0.4);
+        ctx.lineTo(baseWidth * 0.45, baseHeight * 0.38);
+        ctx.moveTo(baseWidth * 0.55, baseHeight * 0.45);
+        ctx.lineTo(baseWidth * 0.75, baseHeight * 0.42);
+        ctx.moveTo(baseWidth * 0.3, baseHeight * 0.6);
+        ctx.lineTo(baseWidth * 0.7, baseHeight * 0.58);
+        ctx.stroke();
+        
+        // Moss/vines around head and shoulders - green blobs
+        ctx.fillStyle = '#228B22';
+        
+        // Left shoulder vine
+        ctx.beginPath();
+        ctx.ellipse(baseWidth * 0.2, baseHeight * 0.35, 6, 4, -0.3, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Right shoulder vine
+        ctx.beginPath();
+        ctx.ellipse(baseWidth * 0.8, baseHeight * 0.35, 6, 4, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Head top moss
+        ctx.beginPath();
+        ctx.ellipse(baseWidth * 0.5, baseHeight * 0.2, 15, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Vines curving down
+        ctx.strokeStyle = '#228B22';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(baseWidth * 0.15, baseHeight * 0.35);
+        ctx.quadraticCurveTo(baseWidth * 0.12, baseHeight * 0.5, baseWidth * 0.18, baseHeight * 0.55);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(baseWidth * 0.85, baseHeight * 0.35);
+        ctx.quadraticCurveTo(baseWidth * 0.88, baseHeight * 0.5, baseWidth * 0.82, baseHeight * 0.55);
+        ctx.stroke();
+        
+        // Arc eyes - dark brown
+        ctx.fillStyle = '#3D2314';
+        ctx.beginPath();
+        ctx.arc(baseWidth * 0.35, baseHeight * 0.42, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(baseWidth * 0.65, baseHeight * 0.42, 4, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Feet - blob style (at bottom of player box)
+        ctx.fillStyle = '#6B3E26';
+        ctx.beginPath();
+        ctx.ellipse(baseWidth * 0.3, baseHeight, 12, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(baseWidth * 0.7, baseHeight, 12, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
     }
     
-    // Bobbing animation based on frame/time
-    const bobOffset = Math.sin(Date.now() / 150) * 2;
-    const bodyY = bottomY - 10 + bobOffset;
-    const bodyWidth = player.width;
-    const bodyHeight = player.height - 2;
-    
-    // Draw body (rounded rectangle - Golem torso)
-    ctx.fillStyle = bodyColor;
-    ctx.beginPath();
-    ctx.roundRect(centerX - bodyWidth / 2, bodyY - bodyHeight, bodyWidth, bodyHeight, 4);
-    ctx.fill();
-    
-    // Body highlight (top edge)
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
-    ctx.fillRect(centerX - bodyWidth / 2, bodyY - bodyHeight, bodyWidth, 4);
-    
-    // Draw arms (short stubby arms)
-    ctx.fillStyle = bodyColor;
-    ctx.beginPath();
-    ctx.roundRect(centerX - bodyWidth / 2 - 4, bodyY - bodyHeight + 6, 4, 8, 2); // Left arm
-    ctx.fill();
-    ctx.beginPath();
-    ctx.roundRect(centerX + bodyWidth / 2, bodyY - bodyHeight + 6, 4, 8, 2); // Right arm
-    ctx.fill();
-    
-    // Draw legs (short stubby legs)
-    ctx.beginPath();
-    ctx.roundRect(centerX - bodyWidth / 3, bodyY - 4, 5, 6, 2); // Left leg
-    ctx.fill();
-    ctx.beginPath();
-    ctx.roundRect(centerX + bodyWidth / 3 - 5, bodyY - 4, 5, 6, 2); // Right leg
-    ctx.fill();
-    
-    // Draw eyes (large, expressive)
-    const eyeY = bodyY - bodyHeight + 8 + bobOffset;
-    const eyeSize = 4;
-    const eyeSpacing = 5;
-    
-    // Left eye white
-    ctx.fillStyle = 'white';
-    ctx.beginPath();
-    ctx.arc(centerX - eyeSpacing, eyeY, eyeSize + 1, 0, Math.PI * 2);
-    ctx.fill();
-    // Right eye white
-    ctx.beginPath();
-    ctx.arc(centerX + eyeSpacing, eyeY, eyeSize + 1, 0, Math.PI * 2);
-    ctx.fill();
-    
-    // Left eye pupil
-    ctx.fillStyle = eyeColor;
-    ctx.beginPath();
-    ctx.arc(centerX - eyeSpacing, eyeY, eyeSize, 0, Math.PI * 2);
-    ctx.fill();
-    // Right eye pupil
-    ctx.beginPath();
-    ctx.arc(centerX + eyeSpacing, eyeY, eyeSize, 0, Math.PI * 2);
-    ctx.fill();
-    
-    // Draw hair (flame/ice spike based on theme)
-    const hairY = bodyY - bodyHeight - 2 + bobOffset;
-    ctx.fillStyle = hairColor;
-    ctx.beginPath();
-    if (gameState.currentTheme === 'fire') {
-        // Flame hair - triangle spikes
-        ctx.moveTo(centerX - 4, hairY);
-        ctx.lineTo(centerX - 2, hairY - 8);
-        ctx.lineTo(centerX, hairY - 2);
-        ctx.lineTo(centerX + 2, hairY - 10);
-        ctx.lineTo(centerX + 4, hairY);
-    } else if (gameState.currentTheme === 'earth') {
-        // Vine/leaf hair - small leaf shapes
-        ctx.ellipse(centerX - 3, hairY - 4, 3, 5, -0.3, 0, Math.PI * 2);
-        ctx.ellipse(centerX + 3, hairY - 4, 3, 5, 0.3, 0, Math.PI * 2);
-        ctx.ellipse(centerX, hairY - 6, 2, 4, 0, 0, Math.PI * 2);
-    } else {
-        // Ice crystal hair - pointed spikes
-        ctx.moveTo(centerX - 3, hairY);
-        ctx.lineTo(centerX - 4, hairY - 7);
-        ctx.lineTo(centerX, hairY - 3);
-        ctx.lineTo(centerX + 4, hairY - 8);
-        ctx.lineTo(centerX + 3, hairY);
-    }
-    ctx.fill();
+    ctx.restore();
 
     // ============================================
     // STAR POWER-UP EFFECT: Glowing Player
     // ============================================
+    const centerX = player.x + player.width / 2;
+    const centerY = player.y + player.height / 2;
     if (gameState.starTimer > 0) {
-        const centerY = player.y + player.height / 2;
         const glowRadiusX = (player.width / 2) + 12;
         const glowRadiusY = (player.height / 2) + 8;
         ctx.strokeStyle = `rgba(255, 215, 0, ${0.7 + Math.sin(Date.now() / 100) * 0.3})`; // pulsing golden glow
@@ -732,32 +844,51 @@ function drawGame() {
         if (highScores.length === 0) {
             ctx.fillText('No scores yet', startX, 270);
         } else {
+            // Semi-transparent dark background for the list
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+            ctx.beginPath();
+            ctx.roundRect(startX - 100, 245, 200, Math.min(highScores.length, 10) * 28 + 30, 8);
+            ctx.fill();
+            
             // Draw header row
             ctx.fillStyle = '#AAAAAA';
-            ctx.fillText('#', startX - 80, 270);
-            ctx.fillText('Name', startX - 30, 270);
-            ctx.fillText('Score', startX + 60, 270);
+            ctx.fillText('#', startX - 85, 275);
+            ctx.fillText('Name', startX - 40, 275);
+            ctx.fillText('Score', startX + 50, 275);
             
-            for (let i = 0; i < highScores.length; i++) {
+            // Colors for top 3
+            const topColors = ['#FFD700', '#C0C0C0', '#CD7F32']; // Gold, Silver, Bronze
+            const topGlows = ['#FFD700', '#C0C0C0', '#CD7F32'];
+            
+            for (let i = 0; i < Math.min(highScores.length, 10); i++) {
                 const entry = highScores[i];
                 const name = entry.name || 'Guest';
                 const score = entry.score || 0;
                 
-                // Gold glow for top 3
+                // Perfectly aligned columns
+                const rankX = startX - 85;
+                const nameX = startX - 40;
+                const scoreX = startX + 50;
+                const rowY = 300 + (i * 25);
+                
                 if (i < 3) {
+                    // Top 3 with medal colors and glow
                     ctx.save();
-                    ctx.shadowColor = '#FFD700';
-                    ctx.shadowBlur = 8;
-                    ctx.fillStyle = '#FFD700'; // Gold for name
-                    ctx.fillText((i + 1) + '. ' + name, startX - 80, 300 + (i * 25));
-                    ctx.fillStyle = '#FFFFFF'; // White for score
-                    ctx.fillText(score.toString(), startX + 60, 300 + (i * 25));
+                    ctx.shadowColor = topGlows[i];
+                    ctx.shadowBlur = 10;
+                    ctx.fillStyle = topColors[i];
+                    ctx.fillText((i + 1) + '.', rankX, rowY);
+                    ctx.fillText(name, nameX, rowY);
+                    ctx.fillStyle = '#FFFFFF';
+                    ctx.fillText(score.toString(), scoreX, rowY);
                     ctx.restore();
                 } else {
-                    ctx.fillStyle = '#C0C0C0'; // Silver for 4th+
-                    ctx.fillText((i + 1) + '. ' + name, startX - 80, 300 + (i * 25));
+                    // 4th+ in silver
+                    ctx.fillStyle = '#C0C0C0';
+                    ctx.fillText((i + 1) + '.', rankX, rowY);
+                    ctx.fillText(name, nameX, rowY);
                     ctx.fillStyle = '#E0E0E0';
-                    ctx.fillText(score.toString(), startX + 60, 300 + (i * 25));
+                    ctx.fillText(score.toString(), scoreX, rowY);
                 }
             }
         }

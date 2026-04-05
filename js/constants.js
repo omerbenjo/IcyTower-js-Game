@@ -3,20 +3,34 @@ const GAME_WIDTH = 500;
 let gameHeight = 600;
 let ratio = 1;
 
+// Platform Dimensions
+const PLATFORM_HEIGHT = 45;
+const PLATFORM_VERTICAL_SPACING = 185;
+const PLATFORM_WIDTH_MIN = 90;
+const PLATFORM_WIDTH_MAX = 320;
+
+// Player Dimensions
+const PLAYER_WIDTH = 40;
+const PLAYER_HEIGHT = 45;
+
 // Physics Constants
 const TARGET_FPS = 60;
 const FRAME_TIME = 1000 / TARGET_FPS;
-const GRAVITY = 0.5;
-const FRICTION = 0.96; // Slippery ice inertia (very low friction)
-const BASE_JUMP = -10;
+const GRAVITY = 0.75; // Heavy, realistic pull
+const ACCEL = 0.8; // Acceleration for momentum-based movement
+const FRICTION = 0.88; // Slightly more slide for momentum building
+const BASE_JUMP = -22.0; // High-velocity burst to compensate for high gravity
 const SPEED_MULTIPLIER = 0.5;
 const FALL_DELAY = 4000; // 4 seconds in milliseconds
 const WALL_WIDTH = 20; // Snow walls thickness
-const MIN_PLATFORM_GAP_Y = 50; // Minimum vertical gap between platforms
+const MIN_PLATFORM_GAP_Y = 70; // Minimum vertical gap between platforms
 const MOVING_PLATFORM_CHANCE = 0.06; // 6% moving platform chance
 const SPRING_CHANCE = 0.04; // 4% spring chance
 const STAR_CHANCE = 0.03; // 3% star power-up chance
 const STAR_DURATION = 360; // 6 seconds at 60fps
+const BASE_AUTO_SCROLL_SPEED = 0.3;
+const AUTO_SCROLL_ACCELERATION = 0.0001;
+const MAX_AUTO_SCROLL_SPEED = 3.5;
 const MAX_VEL_X = 8; // Maximum horizontal velocity to prevent NaN errors
 
 // Leaderboard Constants
@@ -32,6 +46,21 @@ enemyImages['green'] = new Image();
 enemyImages['green'].src = 'assets/images/fireball-green.png';
 enemyImages['blue'] = new Image();
 enemyImages['blue'].src = 'assets/images/fireball-blue.png';
+
+// Background images
+const bgIce = new Image(); bgIce.src = 'assets/images/background-ice.jpg';
+const bgFire = new Image(); bgFire.src = 'assets/images/background-fire.jpg';
+const bgEarth = new Image(); bgEarth.src = 'assets/images/background-earth.jpg';
+
+// Player images
+const playerIce = new Image(); playerIce.src = 'assets/images/player-ice.png';
+const playerFire = new Image(); playerFire.src = 'assets/images/player-fire.png';
+const playerEarth = new Image(); playerEarth.src = 'assets/images/player-earth.png';
+
+// Platform images
+const platformIce = new Image(); platformIce.src = 'assets/images/platform-ice.png';
+const platformFire = new Image(); platformFire.src = 'assets/images/platform-fire.png';
+const platformEarth = new Image(); platformEarth.src = 'assets/images/platform-earth.png';
 
 // Game State
 let gameState = {
@@ -82,15 +111,18 @@ let gameState = {
     deviceGamma: 0,  // Current left-right tilt value (-90 to 90)
     controlMode: 'normal',  // Current control method: 'normal' or 'camera'
     handX: 0.5,  // Hand tracking X coordinate (0-1, starts centered)
+    // Auto-Scroll System
+    currentAutoScrollSpeed: 0,  // Current auto-scroll speed (starts at 0)
+    hasJumpedFirstTime: false,  // Track if player has jumped for the first time
 };
 
 // Player and platform state
 let player = {
     x: GAME_WIDTH / 2,
     y: gameHeight - 150,
-    width: 20,
-    height: 20,
-    speed: 5,
+    width: PLAYER_WIDTH,
+    height: PLAYER_HEIGHT,
+    speed: 11,
     velX: 0,
     velY: 0,
     jumping: false
