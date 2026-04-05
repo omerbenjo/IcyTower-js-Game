@@ -21,13 +21,13 @@ function drawStar(x, y, points, outerRadius, innerRadius) {
 
 // Helper function to draw a detailed spring
 function drawSpring(springX, springY) {
-    const coilWidth = 14;
-    const coilHeight = 16;
+    const coilWidth = 22;
+    const coilHeight = 24;
     const coils = 6;
     
     // Draw dark gray base plate
     ctx.fillStyle = '#404040';
-    ctx.fillRect(springX - 12, springY + coilHeight / 2, 24, 4);
+    ctx.fillRect(springX - 17, springY + coilHeight / 2, 34, 4);
     
     // Draw metallic zigzag coil
     ctx.strokeStyle = '#C0C0C0'; // Shiny silver
@@ -497,16 +497,16 @@ function drawGame() {
         // Draw spring on top of image
         if (platform.hasSpring) {
             const springX = platform.x + platform.width / 2;
-            const springY = platform.y - 8;
+            const springY = platform.y - 12;
             drawSpring(springX, springY);
         }
 
         // Draw star on top of image
         if (platform.hasStar) {
             const starX = platform.x + platform.width / 2;
-            const starY = platform.y - 12;
+            const starY = platform.y - 18;
             ctx.fillStyle = '#FFFF00'; // bright yellow
-            drawStar(starX, starY, 5, 8, 3.5);
+            drawStar(starX, starY, 5, 13, 6);
             ctx.fill();
             ctx.strokeStyle = '#FFD700'; // golden outline
             ctx.lineWidth = 1.5;

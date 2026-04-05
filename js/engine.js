@@ -1089,10 +1089,22 @@ function updateGame() {
             
             // ============================================
             // STAR POWER-UP COLLECTION
+            // Larger hitbox for easier pickup (extended above platform)
             // ============================================
             if (platform.hasStar) {
-                gameState.starTimer = STAR_DURATION;
-                platform.hasStar = false;
+                const playerCenterX = player.x + player.width / 2;
+                const platformCenterX = platform.x + platform.width / 2;
+                const playerBottom = player.y + player.height;
+                const starTop = platform.y - 18;
+                const starBottom = platform.y;
+                
+                const inStarRangeX = Math.abs(playerCenterX - platformCenterX) < (platform.width / 2 + 20);
+                const inStarRangeY = playerBottom > starTop - 25 && player.y < starBottom + 10;
+                
+                if (inStarRangeX && inStarRangeY) {
+                    gameState.starTimer = STAR_DURATION;
+                    platform.hasStar = false;
+                }
             }
             
             // Start 4-second countdown (EXCEPT for starting floor)
