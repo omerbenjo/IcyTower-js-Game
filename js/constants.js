@@ -5,7 +5,7 @@ let ratio = 1;
 
 // Platform Dimensions
 const PLATFORM_HEIGHT = 45;
-let PLATFORM_VERTICAL_SPACING = gameHeight * 0.28;
+let PLATFORM_VERTICAL_SPACING = 160;
 let PLATFORM_WIDTH_MIN = GAME_WIDTH * 0.18;
 let PLATFORM_WIDTH_MAX = GAME_WIDTH * 0.35;
 
@@ -16,10 +16,11 @@ const PLAYER_HEIGHT = 45;
 // Physics Constants
 const TARGET_FPS = 60;
 const FRAME_TIME = 1000 / TARGET_FPS;
-const GRAVITY = 0.75; // Heavy, realistic pull
-const ACCEL = 0.8; // Acceleration for momentum-based movement
+const GRAVITY = 0.8; // Heavy, realistic pull
+const ACCEL = 0.8; // Base acceleration for ground movement
+const AIR_ACCEL = 1.4; // Higher acceleration while in air for better air control
 const FRICTION = 0.88; // Slightly more slide for momentum building
-const BASE_JUMP = -22.0; // High-velocity burst to compensate for high gravity
+const BASE_JUMP = -26; // Snappy jump impulse
 const SPEED_MULTIPLIER = 0.5;
 const FALL_DELAY = 4000; // 4 seconds in milliseconds
 let WALL_WIDTH = GAME_WIDTH * 0.04; // Snow walls thickness (4% of screen width)
@@ -122,7 +123,7 @@ let player = {
     y: gameHeight - 150,
     width: PLAYER_WIDTH,
     height: PLAYER_HEIGHT,
-    speed: 11,
+    speed: 14,
     velX: 0,
     velY: 0,
     jumping: false

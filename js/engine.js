@@ -782,16 +782,22 @@ function updateGame() {
     // PHYSICS
     // ============================================
     
+    let onPlatform = false;
+    
+    // Determine if player is in the air (not on ground)
+    const isInAir = !onPlatform && gameState.coyoteCounter === 0;
+    const currentAccel = isInAir ? AIR_ACCEL : ACCEL;
+    
     // Horizontal movement - Keyboard (Acceleration-based)
     if (keys[39]) { // Right arrow
         if (player.velX < player.speed) {
-            player.velX += ACCEL;
+            player.velX += currentAccel;
         }
     }
 
     if (keys[37]) { // Left arrow
         if (player.velX > -player.speed) {
-            player.velX -= ACCEL;
+            player.velX -= currentAccel;
         }
     }
 
@@ -1016,7 +1022,7 @@ function updateGame() {
     // Also handles jump buffering - immediate jump on landing if buffer active
     // Also tracks platform numbers for combo system
     // ============================================
-    let onPlatform = false;
+    onPlatform = false;
     platforms.forEach(platform => {
         // Fix high-speed collision tunneling by checking previous frame position
         const prevBottom = player.y + player.height - player.velY;
@@ -1126,7 +1132,8 @@ function updateGame() {
             // ============================================
             if (gameState.jumpBufferCounter > 0) {
                 player.jumping = true;
-                player.velY = BASE_JUMP - Math.abs(player.velX);
+                // Fixed jump impulse - momentum doesn't reduce jump height
+                player.velY = BASE_JUMP - (Math.abs(player.velX) * 1.5);
                 gameState.jumpBufferCounter = 0; // Reset buffer after jump
                 // Mark first jump for auto-scroll activation
                 if (!gameState.hasJumpedFirstTime) {
@@ -1159,15 +1166,15 @@ function updateGame() {
     // If jump was just pressed and coyote counter > 0, allow jump
     // ============================================
     if (jumpPressedThisFrame && (onPlatform || gameState.coyoteCounter > 0)) {
-        // Super Jump: If moving fast horizontally, jump higher
+        // Running jumps add power: BASE_JUMP - (velX * 1.5)
         if (Math.abs(player.velX) > 7) {
-            player.velY = BASE_JUMP * 1.25;
+            player.velY = BASE_JUMP - (Math.abs(player.velX) * 1.5);
             // Trigger SUPER JUMP combo text
             gameState.comboCount += 2;
             gameState.comboText = 'SUPER JUMP!';
             gameState.comboTimer = gameState.maxComboTimer;
         } else {
-            player.velY = BASE_JUMP - Math.abs(player.velX);
+            player.velY = BASE_JUMP;
         }
         
         player.jumping = true;
