@@ -1,5 +1,7 @@
 # Icy Tower: Elemental Edition
 
+**[▶ Play it in the browser](https://omerbenjo.github.io/IcyTower-js-Game/)**
+
 A 2D vertical platformer in plain JavaScript and HTML5 Canvas, inspired by the classic Icy Tower. No game engine: the physics, collision, rendering and game loop are written from scratch. It plays with the keyboard, by tilting a phone, or with **hand gestures through the webcam**.
 
 ## Three ways to play
