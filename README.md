@@ -1,48 +1,51 @@
-❄️ Icy Tower: Elemental Golem Edition
-An enhanced JavaScript clone of the classic 'Icy Tower' game, featuring dynamic physics, multiple enemy types, and gesture-based camera controls.
+# Icy Tower: Elemental Edition
 
-🚀 "Wow" Factors & Personal Additions
-Beyond the core requirements, I implemented several unique features to enhance gameplay :
+A 2D vertical platformer in plain JavaScript and HTML5 Canvas, inspired by the classic Icy Tower. No game engine: the physics, collision, rendering and game loop are written from scratch. It plays with the keyboard, by tilting a phone, or with **hand gestures through the webcam**.
 
-Elemental Theme Cycling: The game world transitions between Ice, Fire, and Earth themes every 100 platforms, changing the background, player skins, and platform graphics.
-+1
+## Three ways to play
 
-Advanced Combo System: Rewards skilled players with multipliers and "Super Jump" bonuses for jumping over multiple floors at once.
-+1
+| Mode | How it works |
+|---|---|
+| **Keyboard** | Left/Right arrows to move, Space to jump. |
+| **Mobile tilt** | Reads `deviceorientation` (with the iOS permission prompt) and maps the phone's tilt to horizontal movement. Tap to jump. |
+| **Camera (hand gestures)** | MediaPipe Hands tracks one hand in the webcam stream. The palm's center landmark is mirrored and mapped to the player's horizontal position, so you steer by moving your hand. |
 
-Screen Shake & Juice: Dynamic screen shaking and "Squash & Stretch" animations are applied during high-velocity landings and theme transitions for a modern "game feel".
+Each control mode keeps its own Top 10 leaderboard in `localStorage`, so camera scores don't compete with keyboard scores.
 
-🛠️ Requirements Implemented
-Dynamic Scoring: Points are awarded based on climbing speed and combo streaks.
+## Engineering highlights
 
-Falling Platforms: Platforms begin to fall if the player stands on them for more than 4 seconds.
+- **Custom 60 FPS physics:** gravity, friction and velocity integration tuned for a "snappy" feel.
+- **Coyote time:** the player can still jump for 10 frames after walking off a platform, which makes the controls feel fair.
+- **Tunneling fix:** at high fall speeds the player could pass through a platform between two frames. Collision now checks the previous frame's position as well as the current one.
+- **Responsive canvas:** platforms, enemies and power-ups scale to the screen size, from phone to desktop.
 
-Milestones: Platform numbers are displayed every 10 levels (e.g., 10, 20, 30).
+## Gameplay
 
-The Enemy Trio:
+- **Elemental themes:** every 100 platforms the world switches between Ice, Fire and Earth, with new backgrounds, platforms and player colors.
+- **Combo system:** jumping over several floors at once builds a multiplier and triggers "Super Jump" bonuses.
+- **Falling platforms:** a platform starts to fall if you stand on it too long: 4 seconds at first, down to 1.5 seconds on higher levels.
+- **Three enemy types:** static fireballs, patrolling enemies, and shooters that fire at the player.
+- **Power-ups:** stars for 6 seconds of invincibility, springs for a big vertical boost.
+- **Game feel:** screen shake and squash-and-stretch on hard landings, background music and 8-bit sound effects.
 
-Type 1 (Static): Fixed fireballs that block your path .
+## Running it
 
-Type 2 (Patrol): Moving enemies that sweep across platforms .
+No build step. Clone the repo and open `index.html` in a browser, or serve the folder locally:
 
-Type 3 (Shooter): Aggressive enemies that fire bullets toward the player .
+```bash
+python3 -m http.server 8000
+# then open http://localhost:8000
+```
 
-Power-Ups: Collectable Stars for 6 seconds of invincibility and Springs for massive vertical boosts .
+Camera mode needs webcam permission, and browsers only allow it on `localhost` or HTTPS.
 
-Smart UI: A custom Game Over screen with a persistent Top 10 Leaderboard (stored in LocalStorage) .
+## Project structure
 
-Rich Audio: Original background music and 8-bit style sound effects for jumping, landing, and dying.
-
-🎮 Controls
-Desktop: Left/Right Arrows to move, Space to Jump.
-
-Mobile: Device tilt (Accelerometer) to move, Tap to Jump .
-
-Camera Mode: Control the player's horizontal position using hand gestures via MediaPipe integration .
-
-📦 Technical Details
-Engine: Custom-built 60FPS physics engine with gravity, friction, and "Coyote Time" for responsive platforming.
-
-Graphics: High-quality sprites generated using AI (Leonardo.ai/DALL-E).
-
-Deployment: Hosted on Netlify Drop.
+```
+index.html        canvas, start screen and MediaPipe scripts
+js/constants.js   physics constants and initial game state
+js/engine.js      game loop, physics, collision, input (keyboard, tilt, hand tracking), leaderboard
+js/renderer.js    drawing: themes, player, platforms, enemies, effects, UI
+js/audio.js       music and sound effects
+assets/images/    sprites and backgrounds (generated with AI image tools)
+```
